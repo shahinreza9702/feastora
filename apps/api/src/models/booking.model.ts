@@ -106,6 +106,16 @@ const bookingSchema = new mongoose.Schema(
       },
       provider: { type: String, default: "" },
       providerReference: { type: String, default: "" },
+      paymentId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Payment",
+      },
+      transactionId: { type: String, default: "" },
+      activePaymentId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Payment",
+      },
+      initiatedAt: Date,
       paidAt: Date,
     },
     statusHistory: { type: [statusHistorySchema], default: [] },

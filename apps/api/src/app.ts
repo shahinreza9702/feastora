@@ -19,6 +19,7 @@ import {
   bookingsRouter,
   managerBookingsRouter,
 } from "./modules/bookings/bookings.routes.ts";
+import { paymentsRouter } from "./modules/payments/payments.routes.ts";
 import { packagesRouter } from "./modules/packages/packages.routes.ts";
 
 const app: Express = express();
@@ -74,6 +75,11 @@ app.use("/api/packages", packagesRouter);
 app.use("/api/bookings", bookingsRouter);
 app.use("/api/manager/bookings", managerBookingsRouter);
 app.use("/api/admin/bookings", adminBookingsRouter);
+app.use(
+  "/api/payments",
+  express.urlencoded({ extended: false, limit: "32kb", parameterLimit: 50 }),
+  paymentsRouter,
+);
 app.use("/api", authProfileRouter);
 app.use("/api/admin", adminAuthRouter);
 

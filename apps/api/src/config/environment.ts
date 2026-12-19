@@ -63,4 +63,25 @@ export function validateApiEnvironment(): void {
       "Google OAuth is disabled; configure both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
     );
   }
+
+  const hasSSLCommerzStoreId = Boolean(
+    process.env.SSLCOMMERZ_STORE_ID?.trim(),
+  );
+  const hasSSLCommerzPassword = Boolean(
+    process.env.SSLCOMMERZ_STORE_PASSWORD?.trim(),
+  );
+  if (hasSSLCommerzStoreId !== hasSSLCommerzPassword) {
+    console.warn(
+      "SSLCommerz payments are disabled; configure both SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASSWORD.",
+    );
+  } else if (hasSSLCommerzStoreId) {
+    const sandboxValue = (
+      process.env.SSLCOMMERZ_IS_SANDBOX ?? "true"
+    ).trim().toLowerCase();
+    if (sandboxValue !== "true" && sandboxValue !== "false") {
+      console.warn(
+        "SSLCommerz payments are disabled; SSLCOMMERZ_IS_SANDBOX must be true or false.",
+      );
+    }
+  }
 }

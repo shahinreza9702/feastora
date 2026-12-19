@@ -1,0 +1,459 @@
+"use client";
+
+import {
+  ArrowLeft,
+  ArrowRight,
+  LoaderCircle,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  authClient,
+  dashboardPathForRole,
+} from "@/lib/auth-client";
+import { formatBookingDate } from "@/lib/bookings";
+import { formatPrice } from "@/lib/packages";
+import {
+  paymentApiJson,
+  paymentStatusLabels,
+  type PaymentList,
+  type PaymentRecord,
+  type PaymentStatus,
+} from "@/lib/payments";
+
+const paymentStatuses: PaymentStatus[] = [
+  "INITIATED",
+  "PENDING",
+  "SUCCESS",
+  "FAILED",
+  "CANCELLED",
+];
+
+function listEndpoint(role: "CUSTOMER" | "ADMIN"): string {
+  return role === "ADMIN" ? "/admin" : "/my";
+}
+
+function detailEndpoint(role: "CUSTOMER" | "ADMIN", id: string): string {
+  return role === "ADMIN"
+    ? `/admin/${encodeURIComponent(id)}`
+    : `/${encodeURIComponent(id)}`;
+}
+
+function dashboardPath(role: "CUSTOMER" | "ADMIN"): string {
+  return `/dashboard/${role.toLowerCase()}/payments`;
+}
+
+function paymentStatusClass(status: PaymentStatus): string {
+  return `payment-status payment-status--${status.toLowerCase()}`;
+}
+
+function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+  return (
+    <span className={paymentStatusClass(status)}>
+      {paymentStatusLabels[status]}
+    </span>
+  );
+}
+
+export function PaymentCenter({
+  role,
+  paymentId,
+}: {
+  role: "CUSTOMER" | "ADMIN";
+  paymentId?: string;
+}) {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [payment, setPayment] = useState<PaymentRecord | null>(null);
+  const [pagination, setPagination] = useState<PaymentList["pagination"] | null>(
+    null,
+  );
+  const [statusFilter, setStatusFilter] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [loadedKey, setLoadedKey] = useState("");
+  const [page, setPage] = useState(1);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const loadKey = JSON.stringify({
+    role,
+    paymentId,
+    page,
+    search,
+    statusFilter,
+    fromDate,
+    toDate,
+    refreshKey,
+  });
+  const isLoading = loadedKey !== loadKey;
+
+  useEffect(() => {
+    if (isPending) return;
+    if (!session) {
+      router.replace("/login");
+      return;
+    }
+    if (session.user.role !== role) {
+      router.replace(dashboardPathForRole(session.user.role));
+    }
+  }, [isPending, role, router, session]);
+
+  useEffect(() => {
+    if (isPending || !session || session.user.role !== role) return;
+    const controller = new AbortController();
+    let active = true;
+
+    async function load() {
+      try {
+        if (paymentId) {
+          const result = await paymentApiJson<PaymentRecord>(
+            detailEndpoint(role, paymentId),
+            { signal: controller.signal },
+          );
+          if (active) setPayment(result);
+        } else {
+          const params = new URLSearchParams({
+            page: String(page),
+            pageSize: "20",
+            sort: "createdDesc",
+          });
+          if (statusFilter) params.set("status", statusFilter);
+          if (search) params.set("search", search);
+          if (fromDate) params.set("from", fromDate);
+          if (toDate) params.set("to", toDate);
+          const result = await paymentApiJson<PaymentList>(
+            `${listEndpoint(role)}?${params.toString()}`,
+            { signal: controller.signal },
+          );
+          if (active) {
+            setPayments(result.items);
+            setPagination(result.pagination);
+          }
+        }
+        if (active) setErrorMessage("");
+      } catch (error) {
+        if (active) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Payment information could not be loaded.",
+          );
+        }
+      } finally {
+        if (active) setLoadedKey(loadKey);
+      }
+    }
+
+    void load();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    fromDate,
+    isPending,
+    loadKey,
+    page,
+    paymentId,
+    refreshKey,
+    role,
+    search,
+    session,
+    statusFilter,
+    toDate,
+  ]);
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setSearch(searchInput.trim());
+  }
+
+  if (isPending || !session || session.user.role !== role) {
+    return (
+      <main className="auth-page">
+        <div className="auth-loading" role="status">
+          <LoaderCircle aria-hidden="true" className="auth-spinner" size={20} />
+          Checking your access…
+        </div>
+      </main>
+    );
+  }
+
+  if (paymentId) {
+    return (
+      <main className="booking-page">
+        <div className="booking-page__inner">
+          <Link className="back-link" href={dashboardPath(role)}>
+            <ArrowLeft aria-hidden="true" size={17} /> Back to payments
+          </Link>
+          {isLoading ? (
+            <p className="notice booking-center__notice" role="status">
+              Loading payment…
+            </p>
+          ) : errorMessage && !payment ? (
+            <p className="notice notice--error booking-center__notice" role="alert">
+              {errorMessage}
+            </p>
+          ) : payment ? (
+            <section className="payment-detail">
+              <div className="booking-detail__heading">
+                <div>
+                  <span className="eyebrow">{payment.transactionId}</span>
+                  <h1>Payment details</h1>
+                  <p>
+                    {payment.booking?.bookingReference ?? "Booking unavailable"}
+                    {payment.booking?.event.title
+                      ? ` · ${payment.booking.event.title}`
+                      : ""}
+                  </p>
+                </div>
+                <PaymentStatusBadge status={payment.paymentStatus} />
+              </div>
+              {errorMessage ? (
+                <p className="notice notice--error" role="alert">
+                  {errorMessage}
+                </p>
+              ) : null}
+              {payment.paymentStatus === "PENDING" ||
+              payment.paymentStatus === "INITIATED" ? (
+                <div className="notice payment-detail__pending" role="status">
+                  SSLCommerz is still verifying this transaction. This page
+                  reports success only after the API confirms the payment.
+                </div>
+              ) : null}
+              <div className="booking-detail__grid">
+                <div className="booking-detail__section">
+                  <h2>Transaction</h2>
+                  <dl className="booking-facts">
+                    <div><dt>Amount</dt><dd>{formatPrice(payment.amount)}</dd></div>
+                    <div><dt>Currency</dt><dd>{payment.currency}</dd></div>
+                    <div><dt>Transaction ID</dt><dd>{payment.transactionId}</dd></div>
+                    <div><dt>Gateway reference</dt><dd>{payment.gatewayTransactionId || "Not provided"}</dd></div>
+                    <div><dt>Gateway status</dt><dd>{payment.gatewayStatus || "Awaiting response"}</dd></div>
+                    <div><dt>Created</dt><dd>{formatBookingDate(payment.createdAt)}</dd></div>
+                    {payment.completedAt ? (
+                      <div><dt>Processed</dt><dd>{formatBookingDate(payment.completedAt)}</dd></div>
+                    ) : null}
+                  </dl>
+                </div>
+                <div className="booking-detail__section">
+                  <h2>Booking</h2>
+                  <dl className="booking-facts">
+                    <div><dt>Package</dt><dd>{payment.booking?.packageSnapshot.name ?? "Unavailable"}</dd></div>
+                    <div><dt>Reference</dt><dd>{payment.booking?.bookingReference ?? "Unavailable"}</dd></div>
+                    <div><dt>Booking status</dt><dd>{payment.booking?.status ?? "Unavailable"}</dd></div>
+                    {role === "ADMIN" ? (
+                      <>
+                        <div><dt>Customer</dt><dd>{payment.customer?.name ?? "Unavailable"}</dd></div>
+                        <div><dt>Customer email</dt><dd>{payment.customer?.email ?? "Unavailable"}</dd></div>
+                        <div><dt>Manager</dt><dd>{payment.manager?.name ?? "Unavailable"}</dd></div>
+                        <div><dt>Manager email</dt><dd>{payment.manager?.email ?? "Unavailable"}</dd></div>
+                      </>
+                    ) : null}
+                  </dl>
+                </div>
+              </div>
+              {payment.failureReason ? (
+                <p className="notice notice--error">{payment.failureReason}</p>
+              ) : null}
+              <div className="payment-detail__actions">
+                {payment.booking?._id ? (
+                  <Link
+                    className="button button--quiet"
+                    href={`/dashboard/${role.toLowerCase()}/bookings/${encodeURIComponent(payment.booking._id)}`}
+                  >
+                    View booking
+                  </Link>
+                ) : null}
+                {payment.paymentStatus === "PENDING" ||
+                payment.paymentStatus === "INITIATED" ? (
+                  <button
+                    className="button"
+                    disabled={isLoading}
+                    onClick={() => setRefreshKey((key) => key + 1)}
+                    type="button"
+                  >
+                    <RefreshCw aria-hidden="true" size={16} />
+                    Check payment status
+                  </button>
+                ) : null}
+                {role === "CUSTOMER" &&
+                payment.booking?.status === "COMPLETED" &&
+                (payment.paymentStatus === "FAILED" ||
+                  payment.paymentStatus === "CANCELLED") ? (
+                  <Link
+                    className="button"
+                    href={`/dashboard/customer/bookings/${encodeURIComponent(payment.booking._id)}`}
+                  >
+                    Retry payment <ArrowRight aria-hidden="true" size={16} />
+                  </Link>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </main>
+    );
+  }
+
+  const title = role === "ADMIN" ? "All transactions" : "Your payments";
+  return (
+    <main className="booking-page">
+      <div className="booking-page__inner">
+        <div className="booking-center__heading">
+          <div>
+            <span className="eyebrow">
+              {role === "ADMIN" ? "administrator workspace" : "customer workspace"}
+            </span>
+            <h1>{title}</h1>
+          </div>
+        </div>
+        <div className="booking-filters">
+          <form onSubmit={applyFilters}>
+            {role === "ADMIN" ? (
+              <label className="filter-field">
+                <span>Search transaction ID</span>
+                <span className="filter-search">
+                  <Search aria-hidden="true" size={15} />
+                  <input
+                    maxLength={100}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                    placeholder="CaterPro or gateway ID"
+                    value={searchInput}
+                  />
+                </span>
+              </label>
+            ) : null}
+            <label className="filter-field">
+              <span>Payment status</span>
+              <select
+                onChange={(event) => {
+                  setPage(1);
+                  setStatusFilter(event.target.value);
+                }}
+                value={statusFilter}
+              >
+                <option value="">All statuses</option>
+                {paymentStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {paymentStatusLabels[status]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span>Created from (UTC)</span>
+              <input
+                onChange={(event) => {
+                  setPage(1);
+                  setFromDate(event.target.value);
+                }}
+                type="date"
+                value={fromDate}
+              />
+            </label>
+            <label className="filter-field">
+              <span>Created to (UTC)</span>
+              <input
+                onChange={(event) => {
+                  setPage(1);
+                  setToDate(event.target.value);
+                }}
+                type="date"
+                value={toDate}
+              />
+            </label>
+            {role === "ADMIN" ? (
+              <button className="button button--small" type="submit">
+                Apply filters
+              </button>
+            ) : null}
+          </form>
+        </div>
+
+        {errorMessage ? (
+          <p className="notice notice--error booking-center__notice" role="alert">
+            {errorMessage}
+          </p>
+        ) : null}
+        {isLoading ? (
+          <p className="notice booking-center__notice" role="status">
+            Loading payments…
+          </p>
+        ) : payments.length === 0 ? (
+          <p className="notice booking-center__notice">
+            {role === "CUSTOMER"
+              ? "No payments yet. Completed bookings can be paid from their detail pages."
+              : "No transactions match these filters."}
+          </p>
+        ) : (
+          <>
+            <div className="payment-list" aria-label="Payments">
+              {payments.map((item) => (
+                <Link
+                  className="payment-list-card"
+                  href={`${dashboardPath(role)}/${encodeURIComponent(item._id)}`}
+                  key={item._id}
+                >
+                  <div className="payment-list-card__main">
+                    <span className="eyebrow">
+                      {item.booking?.bookingReference ?? item.transactionId}
+                    </span>
+                    <h2>{item.booking?.event.title ?? "Booking unavailable"}</h2>
+                    <p>{item.booking?.packageSnapshot.name ?? "SSLCommerz transaction"}</p>
+                  </div>
+                  <div className="payment-list-card__meta">
+                    <span>{formatBookingDate(item.createdAt)}</span>
+                    <strong>{formatPrice(item.amount)}</strong>
+                  </div>
+                  <PaymentStatusBadge status={item.paymentStatus} />
+                  {role === "ADMIN" ? (
+                    <span className="payment-list-card__manager">
+                      Customer: {item.customer?.name ?? "Unavailable"} ·{" "}
+                      {item.customer?.email ?? "Unavailable"}
+                    </span>
+                  ) : null}
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="booking-list-card__arrow"
+                    size={18}
+                  />
+                </Link>
+              ))}
+            </div>
+            {pagination && pagination.totalPages > 1 ? (
+              <nav className="booking-pagination" aria-label="Payment pages">
+                <button
+                  className="button button--quiet button--small"
+                  disabled={page <= 1 || isLoading}
+                  onClick={() => setPage((value) => value - 1)}
+                  type="button"
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {pagination.page} of {pagination.totalPages}
+                </span>
+                <button
+                  className="button button--quiet button--small"
+                  disabled={page >= pagination.totalPages || isLoading}
+                  onClick={() => setPage((value) => value + 1)}
+                  type="button"
+                >
+                  Next
+                </button>
+              </nav>
+            ) : null}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

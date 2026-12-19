@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/modules/packages/packages.routes.test.ts src/modules/bookings/booking-workflow.test.ts src/auth/auth.integration.test.ts",
+    "test": "node --import tsx --test src/modules/packages/packages.routes.test.ts src/modules/bookings/booking-workflow.test.ts src/modules/payments/payment-workflow.test.ts src/modules/payments/payments.routes.test.ts src/auth/auth.integration.test.ts",
     "auth:promote-admin": "tsx src/scripts/promote-admin.ts"
   },
   "keywords": [

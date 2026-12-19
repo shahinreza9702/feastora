@@ -85,9 +85,14 @@ export function BookingCenter({
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [note, setNote] = useState("");
+  const [billingAddress, setBillingAddress] = useState("");
+  const [billingCity, setBillingCity] = useState("");
+  const [billingPostcode, setBillingPostcode] = useState("");
+  const [billingCountry, setBillingCountry] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [loadedKey, setLoadedKey] = useState("");
   const [isWorking, setIsWorking] = useState(false);
+  const [isStartingPayment, setIsStartingPayment] = useState(false);
   const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const loadKey = JSON.stringify({
@@ -210,6 +215,37 @@ export function BookingCenter({
       );
     } finally {
       setIsWorking(false);
+    }
+  }
+
+  async function startPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!booking) return;
+    setErrorMessage("");
+    setIsStartingPayment(true);
+    try {
+      const result = await authenticatedApiJson<{ redirectUrl: string }>(
+        "/payments/initiate",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bookingId: booking._id,
+            billingDetails: {
+              address: billingAddress,
+              city: billingCity,
+              postcode: billingPostcode,
+              country: billingCountry,
+            },
+          }),
+        },
+      );
+      window.location.assign(result.redirectUrl);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Payment checkout could not be started.",
+      );
+      setIsStartingPayment(false);
     }
   }
 
@@ -412,6 +448,89 @@ export function BookingCenter({
                     </>
                   ) : null}
                 </section>
+              ) : null}
+
+              {role === "CUSTOMER" &&
+              booking.status === "COMPLETED" &&
+              (booking.payment.status === "UNPAID" ||
+                booking.payment.status === "FAILED") ? (
+                booking.totalAmount >= 10 && booking.totalAmount <= 500000 ? (
+                  <section className="booking-actions payment-initiation">
+                    <h2>Pay for this completed event</h2>
+                    <p className="booking-center__hint">
+                      Amount due: {formatPrice(booking.totalAmount)}. Billing
+                      details are sent to SSLCommerz for this checkout and are
+                      not stored in CaterPro.
+                    </p>
+                    <form onSubmit={(event) => void startPayment(event)}>
+                      <label className="booking-field">
+                        <span>Billing address</span>
+                        <input
+                          autoComplete="street-address"
+                          maxLength={100}
+                          onChange={(event) => setBillingAddress(event.target.value)}
+                          required
+                          value={billingAddress}
+                        />
+                      </label>
+                      <div className="booking-form__row payment-initiation__row">
+                        <label className="booking-field">
+                          <span>City</span>
+                          <input
+                            autoComplete="address-level2"
+                            maxLength={50}
+                            onChange={(event) => setBillingCity(event.target.value)}
+                            required
+                            value={billingCity}
+                          />
+                        </label>
+                        <label className="booking-field">
+                          <span>Postcode</span>
+                          <input
+                            autoComplete="postal-code"
+                            maxLength={20}
+                            onChange={(event) => setBillingPostcode(event.target.value)}
+                            required
+                            value={billingPostcode}
+                          />
+                        </label>
+                        <label className="booking-field">
+                          <span>Country</span>
+                          <input
+                            autoComplete="country-name"
+                            maxLength={50}
+                            onChange={(event) => setBillingCountry(event.target.value)}
+                            required
+                            value={billingCountry}
+                          />
+                        </label>
+                      </div>
+                      <button
+                        className="button"
+                        disabled={isStartingPayment}
+                        type="submit"
+                      >
+                        {isStartingPayment
+                          ? "Connecting to SSLCommerz…"
+                          : "Continue to SSLCommerz"}
+                      </button>
+                    </form>
+                  </section>
+                ) : (
+                  <p className="notice booking-center__notice">
+                    Online checkout supports completed bookings from BDT 10 to
+                    BDT 500,000. Contact the administrator for payment options.
+                  </p>
+                )
+              ) : null}
+              {role === "CUSTOMER" &&
+              booking.status === "COMPLETED" &&
+              booking.payment.status === "PENDING" ? (
+                <p className="notice payment-detail__pending" role="status">
+                  A payment attempt is still being processed. Check its current
+                  status in{" "}
+                  <Link href="/dashboard/customer/payments">payment history</Link>.
+                </p>
               ) : null}
 
               <section className="booking-history">

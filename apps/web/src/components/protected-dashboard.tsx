@@ -86,6 +86,22 @@ export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
             View bookings
           </Link>
           {role === "CUSTOMER" ? (
+            <Link
+              className="button button--quiet"
+              href="/dashboard/customer/payments"
+            >
+              Payment history
+            </Link>
+          ) : null}
+          {role === "ADMIN" ? (
+            <Link
+              className="button button--quiet"
+              href="/dashboard/admin/payments"
+            >
+              Manage transactions
+            </Link>
+          ) : null}
+          {role === "CUSTOMER" ? (
             <Link className="button button--quiet" href="/packages">
               Browse packages
             </Link>

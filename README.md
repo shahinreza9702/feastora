@@ -15,9 +15,10 @@ CaterPro is a catering discovery and service-management platform. The repository
 - Administrator-only role updates and a bootstrap command for assigning the first administrator.
 - Customer booking requests and history, manager assignment/decision/progress workflows, and administrator booking search and detail views.
 - Server-calculated booking totals, package and contact snapshots, atomic status transitions, and append-only booking activity history.
+- SSLCommerz hosted checkout for completed bookings, verified server-side callbacks, customer payment history, and administrator transaction management.
 - API and web environment examples. Real environment files are ignored by Git.
 
-Payments, Gemini, and email delivery are not implemented. Booking payment records start as unpaid and cannot be changed through the booking API.
+Gemini and email delivery are not implemented. Payment state is controlled by the payment API and verified SSLCommerz callbacks; booking endpoints cannot set a booking to paid.
 
 ## Stack
 
@@ -116,9 +117,27 @@ The booking API uses the existing bearer-token and live-session checks:
 - `GET /api/admin/bookings` and `GET /api/admin/bookings/:bookingId` — administrators.
 - List endpoints support `page`, `pageSize`, `status`, `search`, `from`, `to`, and `sort` filters. Event date filters use UTC calendar dates; page size is capped at 50.
 
-Booking state changes use conditional single-document MongoDB updates, so concurrent manager decisions or progress changes cannot both succeed from the same prior state. The workflow does not write to multiple documents and therefore does not require transactions. Booking activity history is stored with the booking. Payments are not collected; no customer or manager endpoint can mark a booking paid. Booking workflow tests cover validation, price calculation, role/ownership rules, progress and cancellation rules, schema validation, and unauthenticated API access without connecting to a database.
+Booking state changes use conditional single-document MongoDB updates, so concurrent manager decisions or progress changes cannot both succeed from the same prior state. Booking activity history is stored with the booking. Booking workflow tests cover validation, price calculation, role/ownership rules, progress and cancellation rules, schema validation, and unauthenticated API access without connecting to a database.
 
 Authentication integration tests require `AUTH_TEST_MONGODB_URI` to point to a dedicated test database (use a database name ending in `_test`). The suite never falls back to `MONGODB_URI`, so it will not write test records into the application database. Configure the isolated URI before running `npm run test:api`; if it is absent, only the auth integration test is skipped.
+
+## SSLCommerz payments
+
+Payments are optional and use server-side SSLCommerz hosted checkout. To enable them, configure both `SSLCOMMERZ_STORE_ID` and `SSLCOMMERZ_STORE_PASSWORD` in `apps/api/.env`; leave them empty to keep payments disabled. `SSLCOMMERZ_IS_SANDBOX` defaults to `true`. Use credentials issued by your SSLCommerz merchant account; do not put them in the web environment or source files. Missing or partial payment credentials do not prevent the API, authentication, catalog, or booking features from starting.
+
+Set `SSLCOMMERZ_IS_SANDBOX=true` with sandbox merchant credentials for development. For live transactions, set it to `false` and use HTTPS for both `BETTER_AUTH_URL` and `WEB_ORIGIN`. The API constructs the success, failure, cancellation, and IPN callback URLs from `BETTER_AUTH_URL`; the web return link uses the first origin in `WEB_ORIGIN`. The API must be publicly reachable by SSLCommerz for callbacks. Configure the merchant account and review the current [SSLCommerz integration documentation](https://developer.sslcommerz.com/doc/v4/) and provider-maintained [PHP integration examples](https://github.com/sslcommerz/SSLCommerz-PHP).
+
+Customers can pay only after a booking is `COMPLETED`. The API takes the amount, customer identity, booking ownership, currency, and transaction ID from database records; client-supplied financial or status fields are rejected. The supported amount range is BDT 10.00–500,000.00. Billing address, city, postcode, and country are collected at checkout because they are not part of the booking form; they are sent to SSLCommerz for that checkout and are not saved by CaterPro. CaterPro never collects or stores card details.
+
+Every success or IPN success callback is checked against SSLCommerz's server-side transaction validation API, with exact transaction ID, amount, and currency comparisons before the booking becomes paid. A callback redirect alone is never treated as proof of payment. Failure and cancellation callbacks change transaction state only when the provider signature is present and valid; unsigned failure callbacks remain pending rather than changing the booking. Duplicate callbacks are idempotent. Payment initiation and settlement update payment and booking records in MongoDB transactions, so use a replica set or `mongos`; standalone MongoDB deployments receive a clear payment-service error while other application features remain available.
+
+Payment endpoints:
+
+- `POST /api/payments/initiate`, `GET /api/payments/my`, and `GET /api/payments/:paymentId` — authenticated customers.
+- `POST /api/payments/callbacks/success`, `/fail`, `/cancel`, and `/ipn` — SSLCommerz callbacks; only verified outcomes update a booking.
+- `GET /api/payments/admin`, `GET /api/payments/admin/:paymentId`, and `GET /api/payments/:paymentId` — administrators can search transaction IDs, filter and inspect transaction records. The shared detail endpoint enforces customer ownership for customer requests.
+
+Payment API tests mock SSLCommerz requests and cover checkout URLs, transaction validation, signature checks, exact amount/currency matching, eligibility, and route authentication. No real merchant credentials or live/sandbox gateway transaction is used by the automated tests. No payment database integration test is run against `MONGODB_URI`.
 
 ## Environment configuration
 
@@ -136,6 +155,8 @@ Authentication integration tests require `AUTH_TEST_MONGODB_URI` to point to a d
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | API | Optional pair. Google OAuth is disabled unless both are supplied. |
 | `AUTH_COOKIE_DOMAIN` | API | Optional; set only when web and API use subdomains sharing a parent domain. |
 | `AUTH_TEST_MONGODB_URI` | API | Optional; only for auth integration tests, and must target a dedicated database ending in `_test`. Tests never fall back to `MONGODB_URI`. |
+| `SSLCOMMERZ_STORE_ID` / `SSLCOMMERZ_STORE_PASSWORD` | API | Optional pair; both are required to enable SSLCommerz hosted checkout. Keep private. |
+| `SSLCOMMERZ_IS_SANDBOX` | API | Optional; defaults to `true`. Set to `false` for live merchant credentials; live API and web origins must use HTTPS. |
 | `NEXT_PUBLIC_API_URL` | Web | Required for production builds; public API base URL ending in `/api`. |
 | `NEXT_PUBLIC_APP_URL` | Web | Required for production builds; public web origin. |
 
@@ -147,6 +168,6 @@ Development API startup validates MongoDB and Better Auth configuration; product
 
 **Email:** there is no SMTP integration or email-sending code yet. Email/password sign-in works, but email verification is disabled. No SMTP host, port, username, password, or sender variables are currently read or required; do not add email credentials until an email provider is implemented. Email verification has not been tested.
 
-**Payments and Gemini:** SSLCommerz/Stripe and Gemini are not implemented and have no environment variables in the codebase. They are not required now; add provider-specific secrets only with those integrations in a later phase.
+**Payments:** SSLCommerz is an optional API-only integration. Configure the three `SSLCOMMERZ_*` variables above to enable sandbox or live checkout. No payment credential belongs in `apps/web/.env.local`, `NEXT_PUBLIC_*`, or browser code. Stripe and Gemini are not implemented and have no environment variables; do not add their secrets until those integrations are built.
 
 The root and API ignore rules exclude `.env` and `.env.*` while allowing `.env.example`; the web app also ignores local `.env*` files. The tracked environment examples contain no live credentials. A MongoDB URI was previously exposed in an API environment example: rotate that database credential. Removing it from the current file does not erase it from Git history; no shared history was rewritten.
