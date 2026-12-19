@@ -44,6 +44,28 @@ export type PackageQuery = {
   featured?: boolean;
 };
 
+export async function fetchPackageById(
+  id: string,
+  signal?: AbortSignal,
+): Promise<CateringPackage | null> {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api";
+  const response = await fetch(
+    `${apiUrl.replace(/\/$/, "")}/packages/${encodeURIComponent(id)}`,
+    { cache: "no-store", signal },
+  );
+  if (response.status === 404) return null;
+
+  const result = (await response.json()) as {
+    success: boolean;
+    data?: CateringPackage;
+    message?: string;
+  };
+  if (!response.ok || !result.success || !result.data) {
+    throw new Error(result.message ?? "Unable to load this catering package.");
+  }
+  return result.data;
+}
+
 export async function fetchCategories(signal?: AbortSignal): Promise<PackageCategory[]> {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api";
   const response = await fetch(`${apiUrl.replace(/\/$/, "")}/categories`, { signal });

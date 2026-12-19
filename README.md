@@ -10,12 +10,14 @@ CaterPro is a catering discovery and service-management platform. The repository
 - MongoDB/Mongoose category and catering package models.
 - API health endpoint, security headers, CORS allow-list, request rate limiting, and JSON error responses.
 - Better Auth email/password and optional Google OAuth, backed by the existing MongoDB connection.
-- Role-aware customer, manager, and administrator account shells and protected dashboard routes.
+- Role-aware customer, manager, and administrator dashboards with protected routes.
 - EdDSA JWT access tokens verified by the API through Better Auth's JWKS endpoint; API requests also check the live MongoDB session and current user role.
 - Administrator-only role updates and a bootstrap command for assigning the first administrator.
+- Customer booking requests and history, manager assignment/decision/progress workflows, and administrator booking search and detail views.
+- Server-calculated booking totals, package and contact snapshots, atomic status transitions, and append-only booking activity history.
 - API and web environment examples. Real environment files are ignored by Git.
 
-Bookings, payments, Gemini, and operational dashboard workflows remain to be implemented; the current role dashboards are protected account shells, not booking or management tools.
+Payments, Gemini, and email delivery are not implemented. Booking payment records start as unpaid and cannot be changed through the booking API.
 
 ## Stack
 
@@ -100,6 +102,21 @@ npm run build:web
 Package list queries are served by `GET /api/packages` with optional `search`, `category`, `minPrice`, `maxPrice`, `sort`, `page`, `pageSize`, and `featured` parameters. `GET /api/categories` returns active categories.
 
 Auth routes are served by Better Auth under `/api/auth/*`. `GET /api/me` and the role-specific `/api/customer/me`, `/api/manager/me`, and `/api/admin/me` endpoints require an `Authorization: Bearer <JWT>` header. `PATCH /api/admin/users/:userId/role` is restricted to administrators and accepts only `CUSTOMER`, `MANAGER`, or `ADMIN`. Web clients should use `authenticatedApiFetch` to request and attach a short-lived access token. Logout revokes the underlying session, and a changed database role invalidates old role claims on the next protected API request.
+
+## Booking workflow
+
+Customers can request catering from a package detail page or review requests at `/dashboard/customer/bookings`. Booking requests require a future start and end time, event title and type, location, guest count, and contact phone. The API derives the customer identity from the authenticated session, reads the current package price and minimum guest count from MongoDB, and assigns the manager already configured on that package. A booking is rejected if its package is unavailable or its assigned account is not an active `MANAGER`. Client-supplied financial or ownership fields such as `totalAmount`, `pricePerPerson`, `customerId`, `managerId`, and `status` are rejected.
+
+Managers review only bookings assigned to them at `/dashboard/manager/bookings`. They can accept or decline a pending request, then advance confirmed event progress one step at a time (preparation, in progress, completed). Customers can cancel pending requests only; confirmed bookings require contacting the assigned catering manager. Administrators can search, filter, and inspect all bookings at `/dashboard/admin/bookings`, including customer contact details and current assigned-manager information. Customers, managers, and administrators can access a booking detail only within their authorized scope.
+
+The booking API uses the existing bearer-token and live-session checks:
+
+- `POST /api/bookings`, `GET /api/bookings/my`, `GET /api/bookings/:bookingId`, and `POST /api/bookings/:bookingId/cancel` — customers; the detail endpoint also permits the assigned manager or an administrator.
+- `GET /api/manager/bookings`, `POST /api/manager/bookings/:bookingId/accept`, `POST /api/manager/bookings/:bookingId/reject`, and `PATCH /api/manager/bookings/:bookingId/progress` — managers.
+- `GET /api/admin/bookings` and `GET /api/admin/bookings/:bookingId` — administrators.
+- List endpoints support `page`, `pageSize`, `status`, `search`, `from`, `to`, and `sort` filters. Event date filters use UTC calendar dates; page size is capped at 50.
+
+Booking state changes use conditional single-document MongoDB updates, so concurrent manager decisions or progress changes cannot both succeed from the same prior state. The workflow does not write to multiple documents and therefore does not require transactions. Booking activity history is stored with the booking. Payments are not collected; no customer or manager endpoint can mark a booking paid. Booking workflow tests cover validation, price calculation, role/ownership rules, progress and cancellation rules, schema validation, and unauthenticated API access without connecting to a database.
 
 Authentication integration tests require `AUTH_TEST_MONGODB_URI` to point to a dedicated test database (use a database name ending in `_test`). The suite never falls back to `MONGODB_URI`, so it will not write test records into the application database. Configure the isolated URI before running `npm run test:api`; if it is absent, only the auth integration test is skipped.
 

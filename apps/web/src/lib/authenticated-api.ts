@@ -26,7 +26,12 @@ export async function authenticatedApiFetch(
     { ...init, headers },
   );
   if (!response.ok) {
-    throw new Error(`Authenticated API request failed (${response.status})`);
+    const result = (await response.json()) as { message?: unknown };
+    const message =
+      typeof result.message === "string"
+        ? result.message
+        : `Authenticated API request failed (${response.status})`;
+    throw new Error(message);
   }
   return response;
 }

@@ -14,6 +14,11 @@ import { availabilityRouter } from "./modules/availability/availavility.routes.t
 import { adminAuthRouter } from "./modules/admin/auth.routes.ts";
 import { authProfileRouter } from "./modules/auth/auth.routes.ts";
 import { categoriesRouter } from "./modules/categories/categories.routes.ts";
+import {
+  adminBookingsRouter,
+  bookingsRouter,
+  managerBookingsRouter,
+} from "./modules/bookings/bookings.routes.ts";
 import { packagesRouter } from "./modules/packages/packages.routes.ts";
 
 const app: Express = express();
@@ -66,6 +71,9 @@ app.use("/availability", availabilityRouter);
 app.use("/api/availability", availabilityRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/packages", packagesRouter);
+app.use("/api/bookings", bookingsRouter);
+app.use("/api/manager/bookings", managerBookingsRouter);
+app.use("/api/admin/bookings", adminBookingsRouter);
 app.use("/api", authProfileRouter);
 app.use("/api/admin", adminAuthRouter);
 

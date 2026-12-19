@@ -1,27 +1,9 @@
-import { ArrowLeft, Check, Users } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Check, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatPrice, imageBackground, type CateringPackage } from "@/lib/packages";
+import { fetchPackageById, formatPrice, imageBackground } from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
-
-async function getPackage(id: string): Promise<CateringPackage | null> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api";
-  const response = await fetch(`${apiUrl.replace(/\/$/, "")}/packages/${encodeURIComponent(id)}`, {
-    cache: "no-store",
-  });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error("Unable to load this catering package.");
-
-  const result = (await response.json()) as {
-    success: boolean;
-    data?: CateringPackage;
-  };
-  if (!result.success || !result.data) {
-    throw new Error("Unable to load this catering package.");
-  }
-  return result.data;
-}
 
 export default async function PackageDetailPage({
   params,
@@ -29,7 +11,7 @@ export default async function PackageDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const item = await getPackage(id);
+  const item = await fetchPackageById(id);
   if (!item) notFound();
   const mainImage = imageBackground(item.image);
 
@@ -56,6 +38,13 @@ export default async function PackageDetailPage({
               <span className="booking-note__icon"><Check size={18} /></span>
               <p>Final booking totals are calculated from the selected package and guest count when you request a booking.</p>
             </div>
+            <Link
+              className="button detail-booking-action"
+              href={`/bookings/new?packageId=${encodeURIComponent(item._id)}`}
+            >
+              <CalendarPlus aria-hidden="true" size={17} />
+              Request this package
+            </Link>
           </div>
         </div>
         <section className="menu-section">

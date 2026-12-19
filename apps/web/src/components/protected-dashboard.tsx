@@ -1,6 +1,7 @@
 "use client";
 
 import { LoaderCircle, LogOut } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
@@ -74,9 +75,22 @@ export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
           <strong>{roleLabels[role]}</strong>
         </div>
         <p className="dashboard-card__note">
-          Your account is signed in. CaterPro account and event tools will appear
-          here as they are introduced.
+          Review the bookings available to your account, and track updates to
+          your catering events.
         </p>
+        <div className="dashboard-actions">
+          <Link
+            className="button"
+            href={`/dashboard/${role.toLowerCase()}/bookings`}
+          >
+            View bookings
+          </Link>
+          {role === "CUSTOMER" ? (
+            <Link className="button button--quiet" href="/packages">
+              Browse packages
+            </Link>
+          ) : null}
+        </div>
         {errorMessage ? (
           <p className="auth-error" role="alert">{errorMessage}</p>
         ) : null}
