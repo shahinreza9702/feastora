@@ -11,6 +11,7 @@ import mongoose from "mongoose";
 import { isGoogleOAuthConfigured } from "./auth/auth.ts";
 import { betterAuthHandler } from "./auth/auth-handler.ts";
 import { availabilityRouter } from "./modules/availability/availavility.routes.ts";
+import { aiRouter } from "./modules/ai/ai.routes.ts";
 import { adminAuthRouter } from "./modules/admin/auth.routes.ts";
 import { authProfileRouter } from "./modules/auth/auth.routes.ts";
 import { categoriesRouter } from "./modules/categories/categories.routes.ts";
@@ -70,6 +71,7 @@ app.get("/api/health", (_req: Request, res: Response) => {
 
 app.use("/availability", availabilityRouter);
 app.use("/api/availability", availabilityRouter);
+app.use("/api/ai", aiRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/packages", packagesRouter);
 app.use("/api/bookings", bookingsRouter);

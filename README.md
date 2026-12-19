@@ -13,12 +13,13 @@ CaterPro is a catering discovery and service-management platform. The repository
 - Role-aware customer, manager, and administrator dashboards with protected routes.
 - EdDSA JWT access tokens verified by the API through Better Auth's JWKS endpoint; API requests also check the live MongoDB session and current user role.
 - Administrator-only role updates and a bootstrap command for assigning the first administrator.
+- Customer-only Gemini assistant that selects recommendations from the live catalog and calculates estimates on the server.
 - Customer booking requests and history, manager assignment/decision/progress workflows, and administrator booking search and detail views.
 - Server-calculated booking totals, package and contact snapshots, atomic status transitions, and append-only booking activity history.
 - SSLCommerz hosted checkout for completed bookings, verified server-side callbacks, customer payment history, and administrator transaction management.
 - API and web environment examples. Real environment files are ignored by Git.
 
-Gemini and email delivery are not implemented. Payment state is controlled by the payment API and verified SSLCommerz callbacks; booking endpoints cannot set a booking to paid.
+The Gemini assistant is optional and requires an API key; email delivery is not implemented. Payment state is controlled by the payment API and verified SSLCommerz callbacks; booking endpoints cannot set a booking to paid.
 
 ## Stack
 
@@ -65,13 +66,13 @@ Remove-Variable secret, bytes, lines, rng
 
 Set the public web URLs in `apps/web/.env.local`; the checked-in example contains local defaults. Production must use public HTTPS URLs for `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_APP_URL`. The web production build rejects HTTP and loopback URL values. Never commit `.env` or `.env.local` files.
 
-New email/password accounts are always assigned the `CUSTOMER` role. Passwords must be at least 12 characters and include uppercase and lowercase letters, a number, and a symbol. Email verification is not enabled because no outbound email provider is configured. To bootstrap the first administrator, register the account first, then run:
+New email/password accounts are always assigned the `CUSTOMER` role. Passwords must be at least 12 characters and include uppercase and lowercase letters, a number, and a symbol. Email verification is not enabled because no outbound email provider is configured. To bootstrap the initial administrator, first register `shahinr9702@gmail.com`, then run:
 
 ```powershell
-npm run auth:promote-admin --prefix apps\api -- user@example.com
+npm run auth:promote-admin --prefix apps\api -- shahinr9702@gmail.com
 ```
 
-The command updates only the matching account in the configured API database. Administrator role changes for subsequent accounts are restricted to `ADMIN`.
+The command is intentionally restricted to that exact account, verifies the stored role, and is safe to rerun. Administrator role changes for subsequent accounts are restricted to `ADMIN`.
 
 Install dependencies within each app:
 
@@ -139,6 +140,12 @@ Payment endpoints:
 
 Payment API tests mock SSLCommerz requests and cover checkout URLs, transaction validation, signature checks, exact amount/currency matching, eligibility, and route authentication. No real merchant credentials or live/sandbox gateway transaction is used by the automated tests. No payment database integration test is run against `MONGODB_URI`.
 
+## Gemini customer assistant
+
+The floating assistant is available only to signed-in customer accounts. It uses `GEMINI_API_KEY` from `apps/api/.env` and the API's Gemini integration; no Gemini key belongs in the web environment or client bundle. Without a key, the API reports that the optional assistant is unavailable while unrelated application features continue to work. Requests are rate-limited and bounded in size.
+
+Package recommendations, menus, and prices come from currently visible, available MongoDB catalog records. Gemini selects an intent and catalog package IDs; the API validates those IDs, formats factual responses, and calculates any guest-count estimate from the stored per-person price. Estimates are not quotes, and the catalog does not establish availability for a particular event date. The assistant cannot create bookings, initiate payments, or look up private booking/payment records. Common email, phone-number, and token patterns are redacted before conversation and catalog text is sent to Gemini. Provider-side conversation storage is disabled. A valid API key is required to exercise the live provider integration; automated tests mock the Gemini response and do not claim a live Gemini call was verified.
+
 ## Environment configuration
 
 - Root `.env`: not used; application variables belong in their app-specific files.
@@ -153,6 +160,7 @@ Payment API tests mock SSLCommerz requests and cover checkout URLs, transaction 
 | `WEB_ORIGIN` | API | Required in production; comma-separated allowed web origins. Development defaults to localhost. |
 | `PORT` | API | Optional; defaults to `5000`. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | API | Optional pair. Google OAuth is disabled unless both are supplied. |
+| `GEMINI_API_KEY` | API | Optional. Enables the customer assistant; keep private and never expose it to the web app. |
 | `AUTH_COOKIE_DOMAIN` | API | Optional; set only when web and API use subdomains sharing a parent domain. |
 | `AUTH_TEST_MONGODB_URI` | API | Optional; only for auth integration tests, and must target a dedicated database ending in `_test`. Tests never fall back to `MONGODB_URI`. |
 | `SSLCOMMERZ_STORE_ID` / `SSLCOMMERZ_STORE_PASSWORD` | API | Optional pair; both are required to enable SSLCommerz hosted checkout. Keep private. |
@@ -168,6 +176,8 @@ Development API startup validates MongoDB and Better Auth configuration; product
 
 **Email:** there is no SMTP integration or email-sending code yet. Email/password sign-in works, but email verification is disabled. No SMTP host, port, username, password, or sender variables are currently read or required; do not add email credentials until an email provider is implemented. Email verification has not been tested.
 
-**Payments:** SSLCommerz is an optional API-only integration. Configure the three `SSLCOMMERZ_*` variables above to enable sandbox or live checkout. No payment credential belongs in `apps/web/.env.local`, `NEXT_PUBLIC_*`, or browser code. Stripe and Gemini are not implemented and have no environment variables; do not add their secrets until those integrations are built.
+**Gemini:** the customer assistant is an optional API-only integration. Set `GEMINI_API_KEY` in `apps/api/.env` to enable it. It is not required for API startup, catalog browsing, authentication, bookings, or payments. The live provider integration was not externally tested without a configured key.
+
+**Payments:** SSLCommerz is an optional API-only integration. Configure the three `SSLCOMMERZ_*` variables above to enable sandbox or live checkout. No payment credential belongs in `apps/web/.env.local`, `NEXT_PUBLIC_*`, or browser code. Stripe is not implemented and has no environment variables; do not add its secrets until that integration is built.
 
 The root and API ignore rules exclude `.env` and `.env.*` while allowing `.env.example`; the web app also ignores local `.env*` files. The tracked environment examples contain no live credentials. A MongoDB URI was previously exposed in an API environment example: rotate that database credential. Removing it from the current file does not erase it from Git history; no shared history was rewritten.

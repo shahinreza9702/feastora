@@ -1,36 +1,54 @@
 import "dotenv/config";
-import { connectToDatabase, disconnectFromDatabase } from "../config/database.ts";
-import { closeAuthDatabase, getAuth, getAuthDatabase } from "../auth/auth.ts";
+import { MongoClient, ObjectId } from "mongodb";
+import type { AuthUserRecord } from "../auth/auth.ts";
+import {
+  assignInitialAdminRole,
+  INITIAL_ADMIN_EMAIL,
+} from "./initial-admin-assignment.ts";
 
 async function promoteAdmin(): Promise<void> {
-  const email = process.argv[2]?.trim().toLowerCase();
-  if (!email) {
+  const email = process.argv[2];
+  if (!email || process.argv.length > 3) {
     throw new Error(
-      "Provide the registered account email: npm run auth:promote-admin -- user@example.com",
+      `Provide the registered initial-admin email: npm run auth:promote-admin -- ${INITIAL_ADMIN_EMAIL}`,
     );
   }
 
-  await connectToDatabase();
+  const uri = process.env.MONGODB_URI?.trim();
+  if (!uri) throw new Error("MONGODB_URI is required");
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 });
   try {
-    await getAuth();
-    const result = await getAuthDatabase()
-      .collection("user")
-      .updateOne(
-        { email },
-        { $set: { role: "ADMIN", updatedAt: new Date() } },
-      );
+    await client.connect();
+    const users = client.db().collection<AuthUserRecord>("user");
+    await assignInitialAdminRole(email, {
+      async findByEmail(normalizedEmail) {
+        const account = await users.findOne(
+          { email: normalizedEmail },
+          { projection: { role: 1 } },
+        );
+        return account
+          ? { id: account._id.toHexString(), role: account.role }
+          : null;
+      },
+      async setAdminRole(id) {
+        const result = await users.updateOne(
+          { _id: new ObjectId(id), email: INITIAL_ADMIN_EMAIL },
+          { $set: { role: "ADMIN", updatedAt: new Date() } },
+        );
+        return result.matchedCount === 1;
+      },
+      async getRole(id) {
+        const account = await users.findOne(
+          { _id: new ObjectId(id), email: INITIAL_ADMIN_EMAIL },
+          { projection: { role: 1 } },
+        );
+        return account?.role;
+      },
+    });
 
-    if (result.matchedCount === 0) {
-      throw new Error("No CaterPro account was found for that email");
-    }
-
-    console.log("Administrator role assigned. Sign in again to refresh access.");
+    console.log("Initial administrator role verified. Sign in again to refresh access.");
   } finally {
-    try {
-      await closeAuthDatabase();
-    } finally {
-      await disconnectFromDatabase();
-    }
+    await client.close();
   }
 }
 
