@@ -4,10 +4,7 @@ import {
   ArrowRight,
   CalendarDays,
   ChartNoAxesCombined,
-  LayoutDashboard,
-  Package,
   ReceiptText,
-  Shield,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -206,6 +203,27 @@ function formatMetric(value: number, label: string): string {
     : value.toLocaleString();
 }
 
+function formatActivityDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return new Intl.DateTimeFormat("en-BD", { dateStyle: "medium" }).format(date);
+}
+
+function DashboardSkeleton() {
+  return (
+    <div aria-busy="true" className="dashboard-skeleton" role="status">
+      <span className="sr-only">Loading dashboard data...</span>
+      <div aria-hidden="true" className="dashboard-skeleton__cards">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div className="dashboard-skeleton__card" key={index} />
+        ))}
+      </div>
+      <div aria-hidden="true" className="dashboard-skeleton__panel" />
+      <div aria-hidden="true" className="dashboard-skeleton__panel" />
+    </div>
+  );
+}
+
 export function DashboardOverview({
   role,
   userId,
@@ -272,38 +290,21 @@ export function DashboardOverview({
     setAppliedRange(`${fromDate}|${toDate}`);
   }
 
-  const navigation = [
-    { href: `/dashboard/${role.toLowerCase()}`, label: "Overview", icon: LayoutDashboard },
-    { href: `/dashboard/${role.toLowerCase()}/bookings`, label: "Bookings", icon: CalendarDays },
-    ...(role === "CUSTOMER"
-      ? [{ href: "/dashboard/customer/payments", label: "Payments", icon: ReceiptText }]
-      : []),
-    ...(role === "MANAGER"
-      ? [
-          { href: "/dashboard/manager/packages", label: "My packages", icon: Package },
-          { href: "/dashboard/manager/payments", label: "Payments", icon: ReceiptText },
-        ]
-      : []),
-    ...(role === "ADMIN"
-      ? [
-          { href: "/dashboard/admin/users", label: "Users", icon: Users },
-          { href: "/dashboard/admin/packages", label: "Packages", icon: Package },
-          { href: "/dashboard/admin/categories", label: "Categories", icon: Shield },
-          { href: "/dashboard/admin/payments", label: "Transactions", icon: ReceiptText },
-        ]
-      : []),
-  ];
-
   return (
     <section className="dashboard-shell">
-      <nav className="dashboard-nav" aria-label={`${roleTitle[role]} dashboard`}>
-        {navigation.map(({ href, label, icon: Icon }) => (
-          <NavigationLink href={href} key={href}>
-            <Icon aria-hidden="true" size={16} />
-            {label}
+      {role === "CUSTOMER" ? (
+        <nav className="dashboard-nav" aria-label="Customer account">
+          <NavigationLink href="/dashboard/customer/bookings">
+            <CalendarDays aria-hidden="true" size={16} /> My bookings
           </NavigationLink>
-        ))}
-      </nav>
+          <NavigationLink href="/dashboard/customer/payments">
+            <ReceiptText aria-hidden="true" size={16} /> Payments
+          </NavigationLink>
+          <NavigationLink href="/dashboard/customer/profile">
+            <Users aria-hidden="true" size={16} /> Profile
+          </NavigationLink>
+        </nav>
+      ) : null}
 
       <div className="dashboard-overview-heading">
         <div>
@@ -373,9 +374,7 @@ export function DashboardOverview({
       </section>
 
       {isLoading ? (
-        <p className="notice dashboard-loading" role="status">
-          Loading your dashboard…
-        </p>
+        <DashboardSkeleton />
       ) : overview ? (
         <>
           <div className="dashboard-chart-grid">
@@ -437,6 +436,66 @@ export function DashboardOverview({
                   <span>{formatBookingDate(booking.event.startsAt)}</span>
                 </Link>
               ))}
+            </section>
+          ) : null}
+
+          {role !== "CUSTOMER" || (overview.recentPayments?.length ?? 0) > 0 ? (
+            <section className="dashboard-panel dashboard-activity">
+              <div className="dashboard-panel__heading">
+                <h2>Recent transactions</h2>
+                <Link href={`/dashboard/${role.toLowerCase()}/payments`}>
+                  View payments <ArrowRight aria-hidden="true" size={15} />
+                </Link>
+              </div>
+              {overview.recentPayments?.length ? (
+                <ul className="dashboard-activity-list">
+                  {overview.recentPayments.map((payment) => (
+                    <li key={payment._id}>
+                      <Link href={`/dashboard/${role.toLowerCase()}/payments/${encodeURIComponent(payment._id)}`}>
+                        <span>
+                          <strong>{payment.transactionId}</strong>
+                          <small>{formatActivityDate(payment.createdAt)}</small>
+                        </span>
+                        <span className="dashboard-activity-list__value">
+                          <strong>{formatPrice(payment.amount)}</strong>
+                          <small>{payment.paymentStatus}</small>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="dashboard-empty">No recent payment activity.</p>
+              )}
+            </section>
+          ) : null}
+
+          {role === "ADMIN" ? (
+            <section className="dashboard-panel dashboard-activity">
+              <div className="dashboard-panel__heading">
+                <h2>Recent account activity</h2>
+                <Link href="/dashboard/admin/users">
+                  Manage users <ArrowRight aria-hidden="true" size={15} />
+                </Link>
+              </div>
+              {overview.recentUsers?.length ? (
+                <ul className="dashboard-activity-list">
+                  {overview.recentUsers.map((user) => (
+                    <li key={user._id}>
+                      <span>
+                        <strong>{user.name || user.email}</strong>
+                        <small>{user.email}</small>
+                      </span>
+                      <span className="dashboard-activity-list__value">
+                        <strong>{user.role}</strong>
+                        <small>{formatActivityDate(user.createdAt)}</small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="dashboard-empty">No recent account activity.</p>
+              )}
             </section>
           ) : null}
 

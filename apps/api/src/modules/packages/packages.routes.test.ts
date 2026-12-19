@@ -2,7 +2,22 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import app from "../../app.ts";
-import { listQuerySchema } from "./packages.routes.ts";
+import {
+  listQuerySchema,
+  publicPackageIdentifierFilter,
+} from "./packages.routes.ts";
+
+test("public package details accept persisted slugs and legacy ObjectIds", () => {
+  assert.deepEqual(
+    publicPackageIdentifierFilter("premium-wedding-catering"),
+    { slug: "premium-wedding-catering" },
+  );
+  assert.deepEqual(
+    publicPackageIdentifierFilter("507f1f77bcf86cd799439011"),
+    { _id: "507f1f77bcf86cd799439011" },
+  );
+  assert.equal(publicPackageIdentifierFilter("not a slug"), undefined);
+});
 
 test("package listing query applies pagination and sort defaults", () => {
   const parsed = listQuerySchema.safeParse({});

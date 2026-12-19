@@ -8,6 +8,7 @@ import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
+import { ImageUploadField } from "@/components/image-upload-field";
 import { authenticatedApiFetch } from "@/lib/authenticated-api";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { dashboardApiJson } from "@/lib/dashboard";
@@ -37,6 +38,7 @@ interface ManagedPackage {
   name: string;
   slug: string;
   description: string;
+  image: string;
   categoryId: string | PackageCategory;
   managerId: string;
   pricePerPerson: number;
@@ -56,8 +58,8 @@ interface PageResult<T> {
 
 interface PackageForm {
   name: string;
-  slug: string;
   description: string;
+  image: string;
   categoryId: string;
   managerId: string;
   pricePerPerson: string;
@@ -70,8 +72,8 @@ interface PackageForm {
 
 const blankForm: PackageForm = {
   name: "",
-  slug: "",
   description: "",
+  image: "",
   categoryId: "",
   managerId: "",
   pricePerPerson: "",
@@ -229,8 +231,8 @@ export function PackageManagement({ role }: { role: "MANAGER" | "ADMIN" }) {
     setEditingId(item._id);
     setForm({
       name: item.name,
-      slug: item.slug,
       description: item.description,
+      image: item.image ?? "",
       categoryId: categoryIdFor(item),
       managerId: item.managerId,
       pricePerPerson: String(item.pricePerPerson),
@@ -258,8 +260,8 @@ export function PackageManagement({ role }: { role: "MANAGER" | "ADMIN" }) {
     }
     const payload = {
       name: form.name.trim(),
-      slug: form.slug.trim(),
       description: form.description.trim(),
+      image: form.image.trim(),
       categoryId: form.categoryId,
       pricePerPerson,
       minimumGuests,
@@ -406,16 +408,6 @@ export function PackageManagement({ role }: { role: "MANAGER" | "ADMIN" }) {
                 value={form.name}
               />
             </label>
-            <label>
-              URL slug
-              <input
-                maxLength={140}
-                onChange={(event) => setForm((current) => ({ ...current, slug: event.target.value }))}
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                required
-                value={form.slug}
-              />
-            </label>
             <label className="management-form__wide">
               Description
               <textarea
@@ -427,6 +419,19 @@ export function PackageManagement({ role }: { role: "MANAGER" | "ADMIN" }) {
                 value={form.description}
               />
             </label>
+            <div className="management-form__wide">
+              <span className="management-field-label">Package image</span>
+              <ImageUploadField
+                onChange={(image) => setForm((current) => ({ ...current, image }))}
+                packageId={editingId || undefined}
+                resourceType="package"
+                value={form.image}
+              />
+            </div>
+            <p className="management-form__wide management-help">
+              A unique public URL slug is generated from the package name when saved.
+              Existing slugs stay stable when a package name changes.
+            </p>
             <label>
               Category
               <select

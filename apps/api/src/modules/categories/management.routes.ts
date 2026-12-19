@@ -3,20 +3,14 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { authenticate, requireRole } from "../../auth/auth.middleware.ts";
 import { Category } from "../../models/category.model.ts";
+import { generateUniqueSlug } from "../../utils/slug.ts";
 
 export const adminCategoriesRouter = Router();
 
 const categoryIdSchema = z.string().regex(/^[a-f\d]{24}$/i);
-const slugSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(100)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const categorySchema = z
   .object({
     name: z.string().trim().min(2).max(80),
-    slug: slugSchema,
     description: z.string().trim().max(500).optional().default(""),
     image: z.string().trim().max(1000).optional().default(""),
     isActive: z.boolean().optional().default(true),
@@ -60,7 +54,7 @@ function handleWriteError(res: Response, error: unknown): boolean {
   ) {
     res.status(409).json({
       success: false,
-      message: "A category with that slug already exists",
+      message: "A unique category URL could not be allocated. Try again.",
     });
     return true;
   }
@@ -131,8 +125,29 @@ adminCategoriesRouter.post("/", authenticate, requireRole("ADMIN"), async (req, 
     return;
   }
   try {
-    const category = await Category.create(parsed.data);
-    res.status(201).json({ success: true, data: category });
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      let slug: string;
+      try {
+        slug = await generateUniqueSlug(parsed.data.name, async (candidate) =>
+          Boolean(await Category.exists({ slug: candidate })),
+        );
+      } catch (error) {
+        if (error instanceof RangeError) {
+          res.status(400).json({ success: false, message: error.message });
+          return;
+        }
+        throw error;
+      }
+
+      try {
+        const category = await Category.create({ ...parsed.data, slug });
+        res.status(201).json({ success: true, data: category });
+        return;
+      } catch (error) {
+        const duplicate = typeof error === "object" && error !== null && "code" in error && error.code === 11000;
+        if (!duplicate || attempt === 4) throw error;
+      }
+    }
   } catch (error) {
     if (handleWriteError(res, error)) return;
     next(error);

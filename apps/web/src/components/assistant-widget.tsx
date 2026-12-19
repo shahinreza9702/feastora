@@ -17,6 +17,7 @@ import { formatPrice } from "@/lib/packages";
 
 interface AssistantPackage {
   id: string;
+  slug?: string;
   name: string;
   description: string;
   pricePerPerson: number;
@@ -248,7 +249,7 @@ export function AssistantWidget() {
                         ) : null}
                         <Link
                           className="ai-assistant__package-link"
-                          href={`/packages/${encodeURIComponent(item.id)}`}
+                          href={`/packages/${encodeURIComponent(item.slug ?? item.id)}`}
                           onClick={() => setIsOpen(false)}
                         >
                           View package

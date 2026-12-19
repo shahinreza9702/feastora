@@ -52,6 +52,24 @@ interface PopularPackage {
   bookings: number;
 }
 
+interface RecentTransaction {
+  _id: mongoose.Types.ObjectId;
+  bookingId: mongoose.Types.ObjectId;
+  transactionId: string;
+  amount: number;
+  currency: string;
+  paymentStatus: string;
+  createdAt: Date;
+}
+
+interface RecentUser {
+  _id: mongoose.Types.ObjectId;
+  name: string;
+  email: string;
+  role: string;
+  createdAt: Date;
+}
+
 interface RecentBooking {
   _id: mongoose.Types.ObjectId;
   bookingReference: string;
@@ -78,11 +96,13 @@ interface PaymentFacet {
   totals: Array<{ amount: number; count: number }>;
   pending: Array<{ amount: number; count: number }>;
   trends: TrendCount[];
+  recent: RecentTransaction[];
 }
 
 interface UserFacet {
   roles: StatusCount[];
   growth: Array<{ _id: { role: string; date: string }; count: number }>;
+  recent: RecentUser[];
 }
 
 export function parseAnalyticsRange(
@@ -303,6 +323,20 @@ export function buildPaymentOverviewPipeline(
         },
         { $sort: { _id: 1 } },
       ],
+      recent: [
+        { $sort: { createdAt: -1 } },
+        { $limit: 5 },
+        {
+          $project: {
+            bookingId: 1,
+            transactionId: 1,
+            amount: 1,
+            currency: 1,
+            paymentStatus: 1,
+            createdAt: 1,
+          },
+        },
+      ],
     },
   });
   return pipeline;
@@ -365,6 +399,20 @@ export function buildManagerPaymentOverviewPipeline(
           },
           { $sort: { _id: 1 } },
         ],
+        recent: [
+          { $sort: { createdAt: -1 } },
+          { $limit: 5 },
+          {
+            $project: {
+              bookingId: 1,
+              transactionId: 1,
+              amount: 1,
+              currency: 1,
+              paymentStatus: 1,
+              createdAt: 1,
+            },
+          },
+        ],
       },
     },
   ];
@@ -394,6 +442,11 @@ function buildUserOverviewPipeline(range: AnalyticsRange): PipelineStage[] {
             },
           },
           { $sort: { "_id.date": 1 } },
+        ],
+        recent: [
+          { $sort: { createdAt: -1 } },
+          { $limit: 5 },
+          { $project: { name: 1, email: 1, role: 1, createdAt: 1 } },
         ],
       },
     },
@@ -463,7 +516,12 @@ export async function getDashboardOverview(
             user.role === "CUSTOMER" ? { customerId: userId } : {},
           ),
         );
-  const paymentSummary = payments ?? { totals: [], pending: [], trends: [] };
+  const paymentSummary = payments ?? {
+    totals: [],
+    pending: [],
+    trends: [],
+    recent: [],
+  };
   const verifiedRevenue = single(paymentSummary.totals)?.amount ?? 0;
   const pendingPayments = single(paymentSummary.pending)?.amount ?? 0;
   const bookingTrends = completeTrend(bookings.trends, range, "count");
@@ -493,6 +551,7 @@ export async function getDashboardOverview(
         revenueTrends,
       },
       recentBookings: bookings.recent,
+      recentPayments: paymentSummary.recent,
       upcomingBookings: bookings.upcoming,
     };
   }
@@ -545,6 +604,7 @@ export async function getDashboardOverview(
         popularPackages: bookings.popularity,
       },
       recentBookings: bookings.recent,
+      recentPayments: paymentSummary.recent,
     };
   }
 
@@ -613,5 +673,7 @@ export async function getDashboardOverview(
       ),
     },
     recentBookings: bookings.recent,
+    recentPayments: paymentSummary.recent,
+    recentUsers: userFacets?.recent ?? [],
   };
 }

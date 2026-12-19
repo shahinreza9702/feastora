@@ -15,6 +15,8 @@ export function SiteFooter() {
         <div className="footer-links">
           <span className="eyebrow">Explore</span>
           <Link href="/packages">Catering packages</Link>
+          <Link href="/about">About CaterPro</Link>
+          <Link href="/contact">Contact and support</Link>
           <Link href="/#how-it-works">How it works</Link>
         </div>
         <p className="copyright">© {new Date().getFullYear()} CaterPro. Made for memorable gatherings.</p>

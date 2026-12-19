@@ -8,6 +8,7 @@ import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
+import { ImageUploadField } from "@/components/image-upload-field";
 import { authenticatedApiFetch } from "@/lib/authenticated-api";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { dashboardApiJson } from "@/lib/dashboard";
@@ -27,7 +28,7 @@ interface CategoryPage {
   pagination: { page: number; totalPages: number; total: number };
 }
 
-const blankCategory = { name: "", slug: "", description: "", image: "" };
+const blankCategory = { name: "", description: "", image: "" };
 
 export function AdminCategoryManagement() {
   const router = useRouter();
@@ -111,7 +112,6 @@ export function AdminCategoryManagement() {
     setEditingId(category._id);
     setForm({
       name: category.name,
-      slug: category.slug,
       description: category.description ?? "",
       image: category.image ?? "",
     });
@@ -132,7 +132,6 @@ export function AdminCategoryManagement() {
           body: JSON.stringify({
             ...form,
             name: form.name.trim(),
-            slug: form.slug.trim(),
             description: form.description.trim(),
             image: form.image.trim(),
           }),
@@ -269,16 +268,6 @@ export function AdminCategoryManagement() {
                 value={form.name}
               />
             </label>
-            <label>
-              Slug
-              <input
-                maxLength={100}
-                onChange={(event) => setForm((current) => ({ ...current, slug: event.target.value }))}
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                required
-                value={form.slug}
-              />
-            </label>
             <label className="management-form__wide">
               Description
               <textarea
@@ -288,14 +277,18 @@ export function AdminCategoryManagement() {
                 value={form.description}
               />
             </label>
-            <label className="management-form__wide">
-              Image URL
-              <input
-                maxLength={1000}
-                onChange={(event) => setForm((current) => ({ ...current, image: event.target.value }))}
+            <div className="management-form__wide">
+              <span className="management-field-label">Category image</span>
+              <ImageUploadField
+                onChange={(image) => setForm((current) => ({ ...current, image }))}
+                resourceType="category"
                 value={form.image}
               />
-            </label>
+            </div>
+            <p className="management-form__wide management-help">
+              A unique public URL slug is generated from the category name when saved.
+              Existing slugs stay stable when a category name changes.
+            </p>
             <div className="management-form__actions">
               <button className="button" disabled={isSaving} type="submit">
                 {isSaving ? "Saving..." : editingId ? "Save changes" : "Create category"}

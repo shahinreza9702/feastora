@@ -28,6 +28,22 @@ export interface DashboardOverviewData {
     currency: string;
     createdAt: string;
   }>;
+  recentPayments?: Array<{
+    _id: string;
+    bookingId: string;
+    transactionId: string;
+    amount: number;
+    currency: string;
+    paymentStatus: string;
+    createdAt: string;
+  }>;
+  recentUsers?: Array<{
+    _id: string;
+    name: string;
+    email: string;
+    role: string;
+    createdAt: string;
+  }>;
   upcomingBookings?: Array<{
     _id: string;
     bookingReference: string;

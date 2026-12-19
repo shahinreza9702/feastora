@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import test from "node:test";
 import app from "../../app.ts";
 import { buildAdminUserFilter } from "../admin/auth.routes.ts";
+import { categorySchema } from "../categories/management.routes.ts";
 import {
   adminCreateSchema,
   buildPackageFilter,
@@ -123,7 +124,6 @@ test("manager package filters always use the authenticated manager ID", () => {
 test("package management schemas enforce server-controlled ownership and admin assignment", () => {
   const packageDetails = {
     name: "Celebration menu",
-    slug: "celebration-menu",
     description: "A carefully prepared menu for celebrations.",
     categoryId: "507f1f77bcf86cd799439011",
     pricePerPerson: 100,
@@ -142,6 +142,13 @@ test("package management schemas enforce server-controlled ownership and admin a
       .success,
     false,
   );
+  assert.equal(
+    managerPackageFieldsSchema.safeParse({
+      ...packageDetails,
+      slug: "client-supplied-slug",
+    }).success,
+    false,
+  );
   assert.equal(adminCreateSchema.safeParse(packageDetails).success, false);
   assert.equal(
     adminCreateSchema.safeParse({
@@ -149,6 +156,15 @@ test("package management schemas enforce server-controlled ownership and admin a
       managerId: "507f1f77bcf86cd799439012",
     }).success,
     true,
+  );
+});
+
+test("category creation accepts a name but rejects a client-supplied slug", () => {
+  const categoryDetails = { name: "Garden Parties" };
+  assert.equal(categorySchema.safeParse(categoryDetails).success, true);
+  assert.equal(
+    categorySchema.safeParse({ ...categoryDetails, slug: "garden-parties" }).success,
+    false,
   );
 });
 

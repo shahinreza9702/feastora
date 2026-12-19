@@ -23,6 +23,7 @@ import {
   managerBookingsRouter,
 } from "./modules/bookings/bookings.routes.ts";
 import { paymentsRouter } from "./modules/payments/payments.routes.ts";
+import { mediaRouter } from "./modules/media/media.routes.ts";
 import {
   adminPackagesRouter,
   managerPackagesRouter,
@@ -79,6 +80,7 @@ app.use("/availability", availabilityRouter);
 app.use("/api/availability", availabilityRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/dashboard", dashboardRouter);
+app.use("/api/media", mediaRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/admin/categories", adminCategoriesRouter);
 app.use("/api/packages", packagesRouter);

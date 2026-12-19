@@ -48,6 +48,7 @@ export type AssistantMessage = z.infer<typeof chatMessageSchema>;
 
 export interface AssistantCatalogPackage {
   id: string;
+  slug?: string;
   name: string;
   description: string;
   pricePerPerson: number;

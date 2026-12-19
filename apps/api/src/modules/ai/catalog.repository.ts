@@ -176,7 +176,7 @@ export async function findRelevantPackages(
       : 1;
   const records: unknown[] = await CateringPackage.find(filter)
     .select(
-      "name description categoryId pricePerPerson minimumGuests menuItems.name menuItems.description menuItems.foodCategory additionalInfo",
+      "name slug description categoryId pricePerPerson minimumGuests menuItems.name menuItems.description menuItems.foodCategory additionalInfo",
     )
     .populate({ path: "categoryId", select: "name description isActive" })
     .sort({ pricePerPerson: priceSort, name: 1 })
@@ -199,6 +199,9 @@ export async function findRelevantPackages(
     return [
       {
         id: String(fields._id),
+        ...(typeof fields.slug === "string" && fields.slug
+          ? { slug: fields.slug }
+          : {}),
         name: fields.name,
         description: fields.description,
         pricePerPerson: fields.pricePerPerson,

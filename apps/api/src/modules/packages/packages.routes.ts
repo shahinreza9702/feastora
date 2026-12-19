@@ -27,6 +27,15 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+export function publicPackageIdentifierFilter(
+  value: unknown,
+): Record<string, string> | undefined {
+  if (typeof value !== "string") return undefined;
+  if (/^[a-f\d]{24}$/i.test(value)) return { _id: value };
+  if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) return { slug: value };
+  return undefined;
+}
+
 packagesRouter.get("/", async (req, res, next) => {
   const parsed = listQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -103,14 +112,16 @@ packagesRouter.get("/", async (req, res, next) => {
 });
 
 packagesRouter.get("/:id", async (req, res, next) => {
-  if (!mongoose.isValidObjectId(req.params.id)) {
-    res.status(400).json({ success: false, message: "Invalid package ID" });
+  const identifier = req.params.id;
+  const identifierFilter = publicPackageIdentifierFilter(identifier);
+  if (!identifierFilter) {
+    res.status(400).json({ success: false, message: "Invalid package identifier" });
     return;
   }
 
   try {
     const item = await CateringPackage.findOne({
-      _id: req.params.id,
+      ...identifierFilter,
       isVisible: true,
       isAvailable: true,
       isDeleted: false,

@@ -7,17 +7,12 @@ import { authenticate, requireRole } from "../../auth/auth.middleware.ts";
 import { isActiveManager } from "../bookings/booking-workflow.ts";
 import { Category } from "../../models/category.model.ts";
 import { CateringPackage } from "../../models/catering-package.model.ts";
+import { generateUniqueSlug } from "../../utils/slug.ts";
 
 export const adminPackagesRouter = Router();
 export const managerPackagesRouter = Router();
 
 const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, "Invalid ID");
-const slugSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(140)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const menuItemSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
@@ -32,7 +27,6 @@ const menuItemSchema = z
 export const packageFieldsSchema = z
   .object({
     name: z.string().trim().min(2).max(120),
-    slug: slugSchema,
     description: z.string().trim().min(10).max(3000),
     categoryId: objectIdSchema,
     image: z.string().trim().max(1000).optional().default(""),
@@ -187,7 +181,7 @@ function handleWriteError(
   ) {
     res.status(409).json({
       success: false,
-      message: "A package with that slug already exists",
+      message: "A unique package URL could not be allocated. Try again.",
     });
     return true;
   }
@@ -276,12 +270,34 @@ async function createPackage(
     return;
   }
   try {
-    const item = await CateringPackage.create({
-      ...data,
-      managerId: new mongoose.Types.ObjectId(managerId),
-      categoryId: new mongoose.Types.ObjectId(data.categoryId),
-    });
-    res.status(201).json({ success: true, data: item });
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      let slug: string;
+      try {
+        slug = await generateUniqueSlug(data.name, async (candidate) =>
+          Boolean(await CateringPackage.exists({ slug: candidate })),
+        );
+      } catch (error) {
+        if (error instanceof RangeError) {
+          res.status(400).json({ success: false, message: error.message });
+          return;
+        }
+        throw error;
+      }
+
+      try {
+        const item = await CateringPackage.create({
+          ...data,
+          slug,
+          managerId: new mongoose.Types.ObjectId(managerId),
+          categoryId: new mongoose.Types.ObjectId(data.categoryId),
+        });
+        res.status(201).json({ success: true, data: item });
+        return;
+      } catch (error) {
+        const duplicate = typeof error === "object" && error !== null && "code" in error && error.code === 11000;
+        if (!duplicate || attempt === 4) throw error;
+      }
+    }
   } catch (error) {
     if (handleWriteError(res, error)) return;
     next(error);

@@ -24,7 +24,7 @@ export function PackageCard({ item }: { item: CateringPackage }) {
           <span><Users size={15} /> From {item.minimumGuests} guests</span>
           <span className="package-card__price">{formatPrice(item.pricePerPerson)} <small>/ person</small></span>
         </div>
-        <Link className="text-link" href={`/packages/${item._id}`}>
+        <Link className="text-link" href={`/packages/${encodeURIComponent(item.slug)}`}>
           Explore package <ArrowUpRight size={16} />
         </Link>
       </div>

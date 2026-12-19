@@ -109,7 +109,7 @@ export function BookingRequestForm({
   return (
     <main className="booking-page">
       <div className="booking-page__inner">
-        <Link className="back-link" href={`/packages/${packageInfo._id}`}>
+        <Link className="back-link" href={`/packages/${encodeURIComponent(packageInfo.slug)}`}>
           <ArrowLeft aria-hidden="true" size={17} /> Back to package
         </Link>
         <div className="booking-form-layout">

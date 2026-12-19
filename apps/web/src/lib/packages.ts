@@ -10,6 +10,7 @@ export type PackageCategory = {
 
 export type CateringPackage = {
   _id: string;
+  slug: string;
   name: string;
   description: string;
   categoryId: PackageCategory;
