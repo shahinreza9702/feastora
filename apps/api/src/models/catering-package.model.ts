@@ -1,9 +1,17 @@
 import mongoose from "mongoose";
+import { isValidRemoteImageUrl } from "../utils/image-url.ts";
 
 const menuItemSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 120 },
-    image: { type: String, default: "" },
+    image: {
+      type: String,
+      default: "",
+      validate: {
+        validator: isValidRemoteImageUrl,
+        message: "Menu item image must be an HTTP(S) URL",
+      },
+    },
     description: { type: String, default: "", maxlength: 500 },
     foodCategory: {
       type: String,

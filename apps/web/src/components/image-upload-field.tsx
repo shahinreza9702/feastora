@@ -11,6 +11,14 @@ interface ImageUploadResponse {
   message?: string;
 }
 
+const maxImageFileSize = 5 * 1024 * 1024;
+const allowedImageTypes = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+]);
+
 export function ImageUploadField({
   resourceType,
   packageId,
@@ -36,6 +44,14 @@ export function ImageUploadField({
   async function uploadFile(file: File): Promise<void> {
     setErrorMessage("");
     setNotice("");
+    if (!allowedImageTypes.has(file.type)) {
+      setErrorMessage("Use a JPEG, PNG, GIF, or WebP image.");
+      return;
+    }
+    if (file.size > maxImageFileSize) {
+      setErrorMessage("Image files must be 5 MB or smaller.");
+      return;
+    }
     setPreviewUrl(URL.createObjectURL(file));
     setIsUploading(true);
     try {

@@ -7,16 +7,23 @@ import { authenticate, requireRole } from "../../auth/auth.middleware.ts";
 import { isActiveManager } from "../bookings/booking-workflow.ts";
 import { Category } from "../../models/category.model.ts";
 import { CateringPackage } from "../../models/catering-package.model.ts";
+import { isValidRemoteImageUrl } from "../../utils/image-url.ts";
 import { generateUniqueSlug } from "../../utils/slug.ts";
 
 export const adminPackagesRouter = Router();
 export const managerPackagesRouter = Router();
 
 const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, "Invalid ID");
-const menuItemSchema = z
+export const menuItemSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
-    image: z.string().trim().max(1000).optional().default(""),
+    image: z
+      .string()
+      .trim()
+      .max(1000)
+      .refine(isValidRemoteImageUrl, "Image must be a valid HTTP(S) URL")
+      .optional()
+      .default(""),
     description: z.string().trim().max(500).optional().default(""),
     foodCategory: z
       .enum(["Appetizer", "Main Course", "Dessert", "Beverage", "Other"])
@@ -160,10 +167,33 @@ async function listPackages(
       .lean(),
     CateringPackage.countDocuments(filter),
   ]);
+  let responseItems: Array<Record<string, unknown>> = items;
+  if (!managerId && items.length > 0) {
+    const managerIds = [
+      ...new Set(items.map((item) => item.managerId.toString())),
+    ];
+    const managers = await getAuthDatabase()
+      .collection<AuthUserRecord>("user")
+      .find(
+        { _id: { $in: managerIds.map((id) => new ObjectId(id)) } },
+        { projection: { name: 1 } },
+      )
+      .toArray();
+    const managerById = new Map(
+      managers.map((manager) => [
+        manager._id.toString(),
+        { id: manager._id.toString(), name: manager.name },
+      ]),
+    );
+    responseItems = items.map((item) => ({
+      ...item,
+      manager: managerById.get(item.managerId.toString()) ?? null,
+    }));
+  }
   res.json({
     success: true,
     data: {
-      items,
+      items: responseItems,
       pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
     },
   });
@@ -223,7 +253,10 @@ async function getPackage(
     res.status(400).json({ success: false, message: "Invalid package ID" });
     return;
   }
-  const filter: Record<string, unknown> = { _id: id };
+  const filter: Record<string, unknown> = {
+    _id: id,
+    isDeleted: { $ne: true },
+  };
   if (managerId) filter.managerId = managerId;
   const item = await CateringPackage.findOne(filter)
     .populate("categoryId", "name slug")

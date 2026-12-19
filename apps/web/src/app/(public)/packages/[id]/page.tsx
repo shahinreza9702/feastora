@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarPlus, Check, Users } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Check, ImageIcon, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fetchPackageById, formatPrice, imageBackground } from "@/lib/packages";
@@ -52,16 +52,28 @@ export default async function PackageDetailPage({
           <h2>Made to be shared.</h2>
           {item.menuItems.length > 0 ? (
             <div className="menu-grid">
-              {item.menuItems.map((menuItem) => (
-                <article className="menu-item" key={menuItem.name}>
-                  {imageBackground(menuItem.image) && (
-                    <div className="menu-item__image" role="img" aria-label={menuItem.name} style={imageBackground(menuItem.image)} />
-                  )}
-                  <span>{menuItem.foodCategory}</span>
-                  <h3>{menuItem.name}</h3>
-                  {menuItem.description && <p>{menuItem.description}</p>}
-                </article>
-              ))}
+              {item.menuItems.map((menuItem, index) => {
+                const dishImage = imageBackground(menuItem.image);
+                return (
+                  <article className="menu-item" key={`${menuItem.name}-${index}`}>
+                    {dishImage ? (
+                      <div
+                        aria-label={`${menuItem.name} image`}
+                        className="menu-item__image"
+                        role="img"
+                        style={dishImage}
+                      />
+                    ) : (
+                      <div aria-hidden="true" className="menu-item__image menu-item__image--placeholder">
+                        <ImageIcon size={22} />
+                      </div>
+                    )}
+                    <span>{menuItem.foodCategory}</span>
+                    <h3>{menuItem.name}</h3>
+                    {menuItem.description && <p>{menuItem.description}</p>}
+                  </article>
+                );
+              })}
             </div>
           ) : (
             <p className="notice">Menu details will be shared by the catering manager.</p>
