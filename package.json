@@ -1,0 +1,16 @@
+{
+  "name": "caterpro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CaterPro catering service platform monorepo",
+  "scripts": {
+    "dev:api": "npm run dev --prefix apps/api",
+    "dev:web": "npm run dev --prefix apps/web",
+    "build:api": "npm run build --prefix apps/api",
+    "build:web": "npm run build --prefix apps/web",
+    "lint:web": "npm run lint --prefix apps/web",
+    "typecheck:api": "npm run typecheck --prefix apps/api",
+    "typecheck:web": "npm run typecheck --prefix apps/web",
+    "test:api": "npm run test --prefix apps/api"
+  }
+}

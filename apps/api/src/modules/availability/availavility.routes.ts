@@ -1,10 +1,7 @@
-import express, { type Request, type Response } from "express";
-import app from "../../app.ts";
+import express from "express";
 
 export const availabilityRouter = express.Router();
 
-availabilityRouter.get("/", (req, res) => {
-  res.send("Server is available and coming from CaterPro API!");
+availabilityRouter.get("/", (_req, res) => {
+  res.json({ success: true, data: { status: "ok" } });
 });
-
-// mount the router on an app
