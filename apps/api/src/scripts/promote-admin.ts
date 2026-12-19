@@ -10,7 +10,7 @@ async function promoteAdmin(): Promise<void> {
   const email = process.argv[2];
   if (!email || process.argv.length > 3) {
     throw new Error(
-      `Provide the registered initial-admin email: npm run auth:promote-admin -- ${INITIAL_ADMIN_EMAIL}`,
+      "Provide the configured initial-admin email: npm run auth:promote-admin -- <email>",
     );
   }
 
@@ -24,15 +24,23 @@ async function promoteAdmin(): Promise<void> {
       async findByEmail(normalizedEmail) {
         const account = await users.findOne(
           { email: normalizedEmail },
-          { projection: { role: 1 } },
+          { projection: { role: 1, emailVerified: 1 } },
         );
         return account
-          ? { id: account._id.toHexString(), role: account.role }
+          ? {
+              id: account._id.toHexString(),
+              role: account.role,
+              emailVerified: account.emailVerified === true,
+            }
           : null;
       },
       async setAdminRole(id) {
         const result = await users.updateOne(
-          { _id: new ObjectId(id), email: INITIAL_ADMIN_EMAIL },
+          {
+            _id: new ObjectId(id),
+            email: INITIAL_ADMIN_EMAIL,
+            emailVerified: true,
+          },
           { $set: { role: "ADMIN", updatedAt: new Date() } },
         );
         return result.matchedCount === 1;

@@ -3,6 +3,7 @@ export const INITIAL_ADMIN_EMAIL = "shahinr9702@gmail.com";
 export interface AdminAccount {
   id: string;
   role?: string;
+  emailVerified: boolean;
 }
 
 export interface AdminAssignmentStore {
@@ -26,7 +27,14 @@ export async function assignInitialAdminRole(
 
   const account = await store.findByEmail(normalizedEmail);
   if (!account) {
-    throw new Error("Target account not found; register it before assigning admin");
+    throw new Error(
+      "Target account not found; provision a verified bootstrap account through a trusted process",
+    );
+  }
+  if (!account.emailVerified) {
+    throw new Error(
+      "Target account email must be verified through a trusted process before assigning admin",
+    );
   }
 
   let changed = false;

@@ -1,5 +1,12 @@
 import { ArrowRight, CalendarDays, CircleHelp, Package } from "lucide-react";
 import Link from "next/link";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Contact CaterPro",
+  description: "Find the right path for catering packages and booking updates.",
+  alternates: { canonical: "/contact" },
+};
 
 export default function ContactPage() {
   return (

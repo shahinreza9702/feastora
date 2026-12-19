@@ -72,13 +72,14 @@ Remove-Variable secret, bytes, lines, rng
 
 Set the public web URLs in `apps/web/.env.local`; the checked-in example contains local defaults. Production must use public HTTPS URLs for `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_APP_URL`. The web production build rejects HTTP and loopback URL values. Never commit `.env` or `.env.local` files.
 
-New email/password accounts are always assigned the `CUSTOMER` role. Passwords must be at least 12 characters and include uppercase and lowercase letters, a number, and a symbol. Email verification is not enabled because no outbound email provider is configured. To bootstrap the initial administrator, first register `shahinr9702@gmail.com`, then run:
+New email/password accounts are always assigned the `CUSTOMER` role. Passwords must be at least 12 characters and include uppercase and lowercase letters, a number, and a symbol. Email verification is not enabled because no outbound email provider is configured. The initial-admin command now fails closed unless the fixed bootstrap account has `emailVerified: true`; public email/password sign-up does not meet that requirement. Verify ownership and provision/verify the initial administrator through a trusted out-of-band process before running:
 
 ```powershell
-npm run auth:promote-admin --prefix apps\api -- shahinr9702@gmail.com
+$bootstrapEmail = Read-Host "Verified bootstrap account email"
+npm run auth:promote-admin --prefix apps\api -- $bootstrapEmail
 ```
 
-The command is intentionally restricted to that exact account, verifies the stored role, and is safe to rerun. Administrator role changes for subsequent accounts are restricted to `ADMIN`.
+The command is intentionally restricted to the configured account and conditionally updates only a verified user record. It verifies the stored role and is safe to rerun. Do not promote an unverified public signup. Administrator role changes for subsequent accounts are restricted to `ADMIN`.
 
 Install dependencies within each app:
 
@@ -95,6 +96,19 @@ npm run dev:web
 ```
 
 The API listens on port `5000` by default. `GET /api/health` reports API and MongoDB availability. The web app runs on port `3000`.
+
+## Production deployment
+
+Deploy the web and API as separate services; do not upload either local environment file.
+
+- **Web:** configure the Next.js project root as `apps/web`, install from that app's lockfile, and run `npm run build` / `npm run start`. Add `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_APP_URL` as build-time variables; both must be the final public HTTPS URLs. Confirm the deployment's public URL matches the API's `WEB_ORIGIN` allow-list.
+- **API:** use a Node.js 20.9+ service rooted at `apps/api`. Run `npm ci`, `npm run build`, then `npm run start`; provide `PORT` if required by the host. Configure `MONGODB_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, and `WEB_ORIGIN` in the host's secret/configuration manager. Add provider credentials only when enabling those integrations. Expose the API over HTTPS and configure the host's reverse proxy so forwarded client IPs are trustworthy; the API currently trusts one proxy hop.
+- **Health and shutdown:** configure the host's health check to call `GET /api/health`. It reports database readiness, so wait for MongoDB connectivity before routing traffic. On `SIGTERM`/`SIGINT` the API stops accepting requests and drains HTTP connections; the shutdown timeout is 10 seconds.
+- **MongoDB:** use a production database with TLS, network access restricted to the API, monitoring, and tested backups. Verify the Mongoose model indexes exist before serving traffic; do not run destructive index synchronization as part of deployment. SSLCommerz payment workflows use MongoDB transactions and therefore require a replica set or `mongos`. Catalog, authentication, and booking features do not require payment credentials.
+- **First administrator:** email verification is not currently implemented. Do not promote an ordinary unverified public signup. Verify ownership and provision/verify the configured bootstrap account through a trusted out-of-band operation before using the restricted promotion command.
+- **SEO and access:** `robots.txt` and `sitemap.xml` expose the public site routes; signed-in dashboards, customer booking pages, and authentication pages are marked `noindex`. Package detail pages remain reachable through the public catalog.
+
+After deployment, verify the web and API health endpoints, login and role-specific access, callback URLs, and logs using non-production test accounts. OAuth, email verification/delivery, live Gemini/ImgBB uploads, and real payment transactions have not been verified by this project validation; do not enable a live provider without its own configuration and end-to-end checks.
 
 ## Checks and builds
 

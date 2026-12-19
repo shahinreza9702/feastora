@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import { PackageBrowser } from "@/components/package-browser";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Catering Packages | CaterPro",
   description: "Explore catering packages for your next gathering.",
+  alternates: { canonical: "/packages" },
 };
 
 export default async function PackagesPage({

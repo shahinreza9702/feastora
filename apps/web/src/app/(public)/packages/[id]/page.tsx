@@ -1,9 +1,45 @@
 import { ArrowLeft, CalendarPlus, Check, ImageIcon, Users } from "lucide-react";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { fetchPackageById, formatPrice, imageBackground } from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
+const getPackage = cache(fetchPackageById);
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const item = await getPackage(id);
+  if (!item) {
+    return {
+      title: "Package not found | CaterPro",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const canonicalId = item.slug || item._id;
+  const title = `${item.name} | CaterPro`;
+  const description = item.description.slice(0, 160);
+  const image = item.image && imageBackground(item.image) ? item.image : undefined;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/packages/${encodeURIComponent(canonicalId)}` },
+    openGraph: {
+      type: "website",
+      title,
+      description,
+      url: `/packages/${encodeURIComponent(canonicalId)}`,
+      ...(image ? { images: [image] } : {}),
+    },
+  };
+}
 
 export default async function PackageDetailPage({
   params,
@@ -11,7 +47,7 @@ export default async function PackageDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const item = await fetchPackageById(id);
+  const item = await getPackage(id);
   if (!item) notFound();
   const mainImage = imageBackground(item.image);
 

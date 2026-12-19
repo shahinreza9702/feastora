@@ -1,5 +1,12 @@
 import { HeartHandshake, ShieldCheck, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "About CaterPro",
+  description: "Learn how CaterPro makes catering menus and event planning clearer.",
+  alternates: { canonical: "/about" },
+};
 
 const principles = [
   {
