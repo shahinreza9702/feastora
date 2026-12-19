@@ -1,7 +1,44 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { UtensilsCrossed } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { authClient, dashboardPathForRole } from "@/lib/auth-client";
 
 export function SiteHeader() {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  const [signOutError, setSignOutError] = useState("");
+
+  async function signOut() {
+    setSignOutError("");
+    const { error } = await authClient.signOut();
+    if (error) {
+      setSignOutError(error.message ?? "Sign out failed");
+      return;
+    }
+    router.replace("/");
+  }
+
+  const accountLinks = isPending ? (
+    <span className="site-account__checking" role="status">Checking account…</span>
+  ) : session ? (
+    <>
+      <Link className="site-account__dashboard" href={dashboardPathForRole(session.user.role)}>
+        My account
+      </Link>
+      <button className="site-account__signout" onClick={() => void signOut()} type="button">
+        Sign out
+      </button>
+    </>
+  ) : (
+    <>
+      <Link className="site-account__login" href="/login">Sign in</Link>
+      <Link className="button button--small" href="/register">Create account</Link>
+    </>
+  );
+
   return (
     <header className="site-header">
       <div className="site-header__inner">
@@ -14,6 +51,7 @@ export function SiteHeader() {
           <Link href="/#packages">Catering services</Link>
           <Link href="/#how-it-works">How it works</Link>
           <Link className="button button--small" href="/packages">Explore packages</Link>
+          <div className="site-account">{accountLinks}</div>
         </nav>
         <details className="mobile-nav">
           <summary aria-label="Open navigation menu"><span /><span /><span /></summary>
@@ -22,9 +60,13 @@ export function SiteHeader() {
             <Link href="/#packages">Catering services</Link>
             <Link href="/#how-it-works">How it works</Link>
             <Link href="/packages">Explore packages</Link>
+            <div className="mobile-nav__account">{accountLinks}</div>
           </nav>
         </details>
       </div>
+      {signOutError ? (
+        <p className="site-header__error" role="alert">{signOutError}</p>
+      ) : null}
     </header>
   );
 }

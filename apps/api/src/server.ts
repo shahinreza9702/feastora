@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { createServer } from "node:http";
 import app from "./app.ts";
+import { closeAuthDatabase } from "./auth/auth.ts";
 import { connectToDatabase, disconnectFromDatabase } from "./config/database.ts";
 
 const port = Number(process.env.PORT ?? 5000);
@@ -22,8 +23,9 @@ async function shutdown(signal: string): Promise<void> {
     }
 
     try {
-      await disconnectFromDatabase();
+      await closeAuthDatabase();
     } finally {
+      await disconnectFromDatabase();
       process.exit();
     }
   });

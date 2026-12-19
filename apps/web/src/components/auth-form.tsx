@@ -1,0 +1,247 @@
+"use client";
+
+import { z } from "zod";
+import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { authClient, dashboardPathForRole } from "@/lib/auth-client";
+import { GoogleSignIn } from "@/components/google-sign-in";
+
+const appBaseURL = (
+  process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
+).replace(/\/+$/, "");
+const emailSchema = z.string().trim().email("Enter a valid email address");
+const registrationSchema = z
+  .object({
+    name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
+    email: emailSchema,
+    password: z
+      .string()
+      .min(12, "Password must be at least 12 characters")
+      .max(128, "Password must be at most 128 characters")
+      .regex(/[a-z]/, "Password needs a lowercase letter")
+      .regex(/[A-Z]/, "Password needs an uppercase letter")
+      .regex(/[0-9]/, "Password needs a number")
+      .regex(/[^A-Za-z0-9]/, "Password needs a symbol"),
+    confirmPassword: z.string(),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Passwords do not match",
+  });
+
+interface AuthFormProps {
+  mode: "login" | "register";
+}
+
+export function AuthForm({ mode }: AuthFormProps) {
+  const router = useRouter();
+  const { data: session, isPending: isSessionPending } = authClient.useSession();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    if (session) router.replace(dashboardPathForRole(session.user.role));
+  }, [router, session]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage("");
+
+    if (mode === "register") {
+      const parsed = registrationSchema.safeParse({
+        name,
+        email,
+        password,
+        confirmPassword,
+      });
+      if (!parsed.success) {
+        setErrorMessage(parsed.error.issues[0]?.message ?? "Check your details");
+        return;
+      }
+    } else {
+      const parsed = z
+        .object({ email: emailSchema, password: z.string().min(1) })
+        .safeParse({ email, password });
+      if (!parsed.success) {
+        setErrorMessage(parsed.error.issues[0]?.message ?? "Check your details");
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
+    try {
+      const result =
+        mode === "register"
+          ? await authClient.signUp.email({
+              name: name.trim(),
+              email: email.trim(),
+              password,
+              callbackURL: `${appBaseURL}/dashboard`,
+            })
+          : await authClient.signIn.email({
+              email: email.trim(),
+              password,
+              callbackURL: `${appBaseURL}/dashboard`,
+            });
+
+      if (result.error) {
+        setErrorMessage(result.error.message ?? "Authentication failed");
+        return;
+      }
+      if (result.data?.user) {
+        router.replace(dashboardPathForRole(result.data.user.role));
+      } else {
+        setErrorMessage("Authentication did not return a user session");
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Unable to complete sign-in",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  if (isSessionPending || session) {
+    return (
+      <div className="auth-loading" role="status">
+        <LoaderCircle aria-hidden="true" className="auth-spinner" size={20} />
+        Checking your session…
+      </div>
+    );
+  }
+
+  const passwordInput = (
+    <>
+      <label className="auth-field" htmlFor="password">
+        <span>Password</span>
+        <span className="auth-password">
+          <input
+            autoComplete={mode === "register" ? "new-password" : "current-password"}
+            id="password"
+            maxLength={128}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            type={showPassword ? "text" : "password"}
+            value={password}
+          />
+          <button
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="auth-password__toggle"
+            onClick={() => setShowPassword((visible) => !visible)}
+            type="button"
+          >
+            {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+          </button>
+        </span>
+      </label>
+      {mode === "register" ? (
+        <label className="auth-field" htmlFor="confirmPassword">
+          <span>Confirm password</span>
+          <input
+            autoComplete="new-password"
+            id="confirmPassword"
+            maxLength={128}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            required
+            type={showPassword ? "text" : "password"}
+            value={confirmPassword}
+          />
+        </label>
+      ) : null}
+    </>
+  );
+
+  return (
+    <main className="auth-page">
+      <section aria-labelledby="auth-title" className="auth-card">
+        <span className="eyebrow">
+          {mode === "register" ? "Join CaterPro" : "Welcome back"}
+        </span>
+        <h1 id="auth-title">
+          {mode === "register" ? "Create your account" : "Sign in to CaterPro"}
+        </h1>
+        <p className="auth-card__intro">
+          {mode === "register"
+            ? "Save your place at the table and keep your plans close."
+            : "Sign in to continue to your CaterPro account."}
+        </p>
+
+        <GoogleSignIn
+          disabled={isSubmitting}
+          onBusyChange={setIsSubmitting}
+          onError={setErrorMessage}
+        />
+
+        <div className="auth-divider"><span>or continue with email</span></div>
+
+        <form className="auth-form" onSubmit={(event) => void submit(event)}>
+          {mode === "register" ? (
+            <label className="auth-field" htmlFor="name">
+              <span>Full name</span>
+              <input
+                autoComplete="name"
+                id="name"
+                maxLength={80}
+                onChange={(event) => setName(event.target.value)}
+                required
+                value={name}
+              />
+            </label>
+          ) : null}
+          <label className="auth-field" htmlFor="email">
+            <span>Email address</span>
+            <input
+              autoComplete="email"
+              id="email"
+              maxLength={254}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </label>
+          {passwordInput}
+
+          {mode === "register" ? (
+            <p className="auth-password-hint">
+              Use 12 or more characters with uppercase and lowercase letters, a
+              number, and a symbol.
+            </p>
+          ) : null}
+
+          {errorMessage ? (
+            <p className="auth-error" role="alert">{errorMessage}</p>
+          ) : null}
+
+          <button className="button auth-submit" disabled={isSubmitting} type="submit">
+            {isSubmitting ? (
+              <>
+                <LoaderCircle aria-hidden="true" className="auth-spinner" size={17} />
+                Please wait…
+              </>
+            ) : mode === "register" ? (
+              "Create account"
+            ) : (
+              "Sign in"
+            )}
+          </button>
+        </form>
+
+        <p className="auth-switch">
+          {mode === "register" ? "Already have an account?" : "New to CaterPro?"}{" "}
+          <Link href={mode === "register" ? "/login" : "/register"}>
+            {mode === "register" ? "Sign in" : "Create an account"}
+          </Link>
+        </p>
+      </section>
+    </main>
+  );
+}

@@ -8,7 +8,11 @@ import express, {
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
+import { isGoogleOAuthConfigured } from "./auth/auth.ts";
+import { betterAuthHandler } from "./auth/auth-handler.ts";
 import { availabilityRouter } from "./modules/availability/availavility.routes.ts";
+import { adminAuthRouter } from "./modules/admin/auth.routes.ts";
+import { authProfileRouter } from "./modules/auth/auth.routes.ts";
 import { categoriesRouter } from "./modules/categories/categories.routes.ts";
 import { packagesRouter } from "./modules/packages/packages.routes.ts";
 
@@ -29,7 +33,6 @@ app.use(
     credentials: true,
   }),
 );
-app.use(express.json({ limit: "1mb" }));
 app.use(
   "/api",
   rateLimit({
@@ -39,6 +42,14 @@ app.use(
     legacyHeaders: false,
   }),
 );
+
+app.get("/api/auth/config", (_req, res) => {
+  res.json({ success: true, data: { googleEnabled: isGoogleOAuthConfigured() } });
+});
+app.all("/api/auth", betterAuthHandler);
+app.all("/api/auth/*splat", betterAuthHandler);
+
+app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/health", (_req: Request, res: Response) => {
   const connected = mongoose.connection.readyState === 1;
@@ -55,6 +66,8 @@ app.use("/availability", availabilityRouter);
 app.use("/api/availability", availabilityRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/packages", packagesRouter);
+app.use("/api", authProfileRouter);
+app.use("/api/admin", adminAuthRouter);
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({ success: false, message: "Route not found" });
