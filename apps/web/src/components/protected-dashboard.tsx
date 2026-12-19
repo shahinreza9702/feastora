@@ -1,14 +1,20 @@
 "use client";
 
-import { LoaderCircle, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import {
+  AuthSessionLoading,
+  AuthSessionRecovery,
+} from "@/components/auth-session-status";
 import {
   authClient,
   dashboardPathForRole,
   type AppRole,
 } from "@/lib/auth-client";
+import { loginPathForReturnTo } from "@/lib/auth-redirect";
+import { useAuthSession } from "@/lib/use-auth-session";
 
 const roleLabels: Record<AppRole, string> = {
   CUSTOMER: "Customer",
@@ -22,46 +28,52 @@ interface ProtectedDashboardProps {
 
 export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
   const router = useRouter();
-  const { data: session, isPending } = authClient.useSession();
+  const { session, status, retry } = useAuthSession();
   const [errorMessage, setErrorMessage] = useState("");
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   useEffect(() => {
-    if (isPending) return;
-    if (!session) {
-      router.replace("/login");
+    if (status === "loading" || status === "error") return;
+    if (status === "unauthenticated") {
+      const currentOrigin = window.location.origin;
+      router.replace(
+        loginPathForReturnTo(
+          `${window.location.pathname}${window.location.search}`,
+          currentOrigin,
+        ),
+      );
       return;
     }
-    if (session.user.role !== role) {
+    if (session && session.user.role !== role) {
       router.replace(dashboardPathForRole(session.user.role));
     }
-  }, [isPending, role, router, session]);
+  }, [role, router, session, status]);
 
   async function signOut() {
     setErrorMessage("");
     setIsSigningOut(true);
-    const { error } = await authClient.signOut();
-    if (error) {
-      setErrorMessage(error.message ?? "Sign out failed");
+    try {
+      const { error } = await authClient.signOut();
+      if (error) {
+        setErrorMessage(error.message ?? "Sign out failed");
+        return;
+      }
+      router.replace("/");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Sign out failed",
+      );
+    } finally {
       setIsSigningOut(false);
-      return;
     }
-    router.replace("/");
   }
 
-  if (
-    isPending ||
-    !session ||
-    session.user.role !== role
-  ) {
-    return (
-      <main className="auth-page">
-        <div className="auth-loading" role="status">
-          <LoaderCircle aria-hidden="true" className="auth-spinner" size={20} />
-          Checking your access…
-        </div>
-      </main>
-    );
+  if (status === "error") return <AuthSessionRecovery onRetry={retry} />;
+  if (status !== "authenticated" || !session) {
+    return <AuthSessionLoading message="Checking your access…" />;
+  }
+  if (session.user.role !== role) {
+    return <AuthSessionLoading message="Opening your account…" />;
   }
 
   return (

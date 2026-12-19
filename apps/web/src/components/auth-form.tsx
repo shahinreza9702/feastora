@@ -5,12 +5,16 @@ import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { authClient, dashboardPathForRole } from "@/lib/auth-client";
+import { authClient } from "@/lib/auth-client";
 import { GoogleSignIn } from "@/components/google-sign-in";
-
-const appBaseURL = (
-  process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
-).replace(/\/+$/, "");
+import {
+  AuthSessionLoading,
+} from "@/components/auth-session-status";
+import {
+  authRedirectContext,
+  authSuccessPath,
+} from "@/lib/auth-redirect";
+import { useAuthSession } from "@/lib/use-auth-session";
 const emailSchema = z.string().trim().email("Enter a valid email address");
 const registrationSchema = z
   .object({
@@ -37,7 +41,8 @@ interface AuthFormProps {
 
 export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter();
-  const { data: session, isPending: isSessionPending } = authClient.useSession();
+  const { session, status: sessionStatus, retry: retrySession } =
+    useAuthSession();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -47,8 +52,20 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    if (session) router.replace(dashboardPathForRole(session.user.role));
-  }, [router, session]);
+    if (sessionStatus !== "authenticated" || !session) return;
+    const redirect = authRedirectContext(window.location.search, {
+      configuredAppURL: process.env.NEXT_PUBLIC_APP_URL,
+      currentOrigin: window.location.origin,
+      isProduction: process.env.NODE_ENV === "production",
+    });
+    router.replace(
+      authSuccessPath(
+        session.user.role,
+        redirect.returnTo,
+        redirect.appOrigin,
+      ),
+    );
+  }, [router, session, sessionStatus]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,18 +94,23 @@ export function AuthForm({ mode }: AuthFormProps) {
 
     setIsSubmitting(true);
     try {
+      const redirect = authRedirectContext(window.location.search, {
+        configuredAppURL: process.env.NEXT_PUBLIC_APP_URL,
+        currentOrigin: window.location.origin,
+        isProduction: process.env.NODE_ENV === "production",
+      });
       const result =
         mode === "register"
           ? await authClient.signUp.email({
               name: name.trim(),
               email: email.trim(),
               password,
-              callbackURL: `${appBaseURL}/dashboard`,
+              callbackURL: redirect.callbackURL,
             })
           : await authClient.signIn.email({
               email: email.trim(),
               password,
-              callbackURL: `${appBaseURL}/dashboard`,
+              callbackURL: redirect.callbackURL,
             });
 
       if (result.error) {
@@ -96,7 +118,13 @@ export function AuthForm({ mode }: AuthFormProps) {
         return;
       }
       if (result.data?.user) {
-        router.replace(dashboardPathForRole(result.data.user.role));
+        router.replace(
+          authSuccessPath(
+            result.data.user.role,
+            redirect.returnTo,
+            redirect.appOrigin,
+          ),
+        );
       } else {
         setErrorMessage("Authentication did not return a user session");
       }
@@ -109,13 +137,8 @@ export function AuthForm({ mode }: AuthFormProps) {
     }
   }
 
-  if (isSessionPending || session) {
-    return (
-      <div className="auth-loading" role="status">
-        <LoaderCircle aria-hidden="true" className="auth-spinner" size={20} />
-        Checking your session…
-      </div>
-    );
+  if (sessionStatus === "loading" || sessionStatus === "authenticated") {
+    return <AuthSessionLoading message="Checking your session…" />;
   }
 
   const passwordInput = (
@@ -183,6 +206,14 @@ export function AuthForm({ mode }: AuthFormProps) {
         <div className="auth-divider"><span>or continue with email</span></div>
 
         <form className="auth-form" onSubmit={(event) => void submit(event)}>
+          {sessionStatus === "error" ? (
+            <div className="auth-error" role="alert">
+              Session verification failed. You can still try to sign in, or{" "}
+              <button onClick={retrySession} type="button">
+                retry the session check
+              </button>.
+            </div>
+          ) : null}
           {mode === "register" ? (
             <label className="auth-field" htmlFor="name">
               <span>Full name</span>

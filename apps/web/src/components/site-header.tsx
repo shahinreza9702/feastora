@@ -5,25 +5,32 @@ import Link from "next/link";
 import { UtensilsCrossed } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { authClient, dashboardPathForRole } from "@/lib/auth-client";
+import { useAuthSession } from "@/lib/use-auth-session";
 
 export function SiteHeader() {
   const router = useRouter();
-  const { data: session, isPending } = authClient.useSession();
+  const { session, status } = useAuthSession();
   const [signOutError, setSignOutError] = useState("");
 
   async function signOut() {
     setSignOutError("");
-    const { error } = await authClient.signOut();
-    if (error) {
-      setSignOutError(error.message ?? "Sign out failed");
-      return;
+    try {
+      const { error } = await authClient.signOut();
+      if (error) {
+        setSignOutError(error.message ?? "Sign out failed");
+        return;
+      }
+      router.replace("/");
+    } catch (error) {
+      setSignOutError(
+        error instanceof Error ? error.message : "Sign out failed",
+      );
     }
-    router.replace("/");
   }
 
-  const accountLinks = isPending ? (
+  const accountLinks = status === "loading" ? (
     <span className="site-account__checking" role="status">Checking account…</span>
-  ) : session ? (
+  ) : status === "authenticated" && session ? (
     <>
       <Link className="site-account__dashboard" href={dashboardPathForRole(session.user.role)}>
         My account

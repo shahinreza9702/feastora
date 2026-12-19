@@ -1,25 +1,46 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { authClient, dashboardPathForRole } from "@/lib/auth-client";
+import {
+  AuthSessionLoading,
+  AuthSessionRecovery,
+} from "@/components/auth-session-status";
+import {
+  authRedirectContext,
+  authSuccessPath,
+  loginPathForReturnTo,
+} from "@/lib/auth-redirect";
+import { useAuthSession } from "@/lib/use-auth-session";
 
 export function DashboardRedirect() {
   const router = useRouter();
-  const { data: session, isPending } = authClient.useSession();
+  const { session, status, retry } = useAuthSession();
 
   useEffect(() => {
-    if (isPending) return;
-    router.replace(session ? dashboardPathForRole(session.user.role) : "/login");
-  }, [isPending, router, session]);
+    if (status === "loading" || status === "error") return;
+    const redirect = authRedirectContext(window.location.search, {
+      configuredAppURL: process.env.NEXT_PUBLIC_APP_URL,
+      currentOrigin: window.location.origin,
+      isProduction: process.env.NODE_ENV === "production",
+    });
+    if (status === "authenticated" && session) {
+      router.replace(
+        authSuccessPath(
+          session.user.role,
+          redirect.returnTo,
+          redirect.appOrigin,
+        ),
+      );
+      return;
+    }
 
-  return (
-    <main className="auth-page">
-      <div className="auth-loading" role="status">
-        <LoaderCircle aria-hidden="true" className="auth-spinner" size={20} />
-        Opening your account…
-      </div>
-    </main>
-  );
+    const returnTo =
+      redirect.returnTo ??
+      `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    router.replace(loginPathForReturnTo(returnTo, redirect.appOrigin));
+  }, [router, session, status]);
+
+  if (status === "error") return <AuthSessionRecovery onRetry={retry} />;
+  return <AuthSessionLoading message="Opening your account…" />;
 }

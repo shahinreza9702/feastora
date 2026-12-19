@@ -4,7 +4,11 @@ import { ArrowLeft, CalendarDays, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { authClient, dashboardPathForRole } from "@/lib/auth-client";
+import { dashboardPathForRole } from "@/lib/auth-client";
+import {
+  AuthSessionLoading,
+  AuthSessionRecovery,
+} from "@/components/auth-session-status";
 import {
   authenticatedApiJson,
   type Booking,
@@ -12,6 +16,8 @@ import {
   eventTypeLabels,
 } from "@/lib/bookings";
 import { formatPrice, type CateringPackage } from "@/lib/packages";
+import { loginPathForReturnTo } from "@/lib/auth-redirect";
+import { useAuthSession } from "@/lib/use-auth-session";
 
 const eventTypes = Object.keys(eventTypeLabels) as BookingEventType[];
 
@@ -21,7 +27,7 @@ export function BookingRequestForm({
   packageInfo: CateringPackage;
 }) {
   const router = useRouter();
-  const { data: session, isPending } = authClient.useSession();
+  const { session, status, retry } = useAuthSession();
   const [eventTitle, setEventTitle] = useState("");
   const [eventType, setEventType] = useState<BookingEventType>("OTHER");
   const [startsAt, setStartsAt] = useState("");
@@ -34,15 +40,20 @@ export function BookingRequestForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (isPending) return;
-    if (!session) {
-      router.replace("/login");
+    if (status === "loading" || status === "error") return;
+    if (status === "unauthenticated") {
+      router.replace(
+        loginPathForReturnTo(
+          window.location.pathname + window.location.search,
+          window.location.origin,
+        ),
+      );
       return;
     }
-    if (session.user.role !== "CUSTOMER") {
+    if (session && session.user.role !== "CUSTOMER") {
       router.replace(dashboardPathForRole(session.user.role));
     }
-  }, [isPending, router, session]);
+  }, [router, session, status]);
 
   async function submitBooking(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,19 +99,9 @@ export function BookingRequestForm({
     }
   }
 
-  if (
-    isPending ||
-    !session ||
-    session.user.role !== "CUSTOMER"
-  ) {
-    return (
-      <main className="auth-page">
-        <div className="auth-loading" role="status">
-          <LoaderCircle aria-hidden="true" className="auth-spinner" size={20} />
-          Checking your access…
-        </div>
-      </main>
-    );
+  if (status === "error") return <AuthSessionRecovery onRetry={retry} />;
+  if (status !== "authenticated" || !session || session.user.role !== "CUSTOMER") {
+    return <AuthSessionLoading message="Checking your access…" />;
   }
 
   const totalEstimate = packageInfo.pricePerPerson * guestCount;

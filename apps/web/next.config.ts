@@ -1,5 +1,18 @@
 import type { NextConfig } from "next";
 
+function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    normalized === "localhost" ||
+    normalized.endsWith(".localhost") ||
+    normalized === "0.0.0.0" ||
+    normalized === "::" ||
+    normalized === "::1" ||
+    normalized.startsWith("127.") ||
+    normalized.startsWith("::ffff:127.")
+  );
+}
+
 if (process.env.NODE_ENV === "production") {
   const invalidVariables: string[] = [];
   const publicAPIURL = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -23,6 +36,11 @@ if (process.env.NODE_ENV === "production") {
           "NEXT_PUBLIC_API_URL must be an HTTP(S) API URL ending in /api without credentials",
         );
       }
+      if (url.protocol !== "https:" || isLoopbackHostname(url.hostname)) {
+        invalidVariables.push(
+          "NEXT_PUBLIC_API_URL must use a public HTTPS origin in production",
+        );
+      }
     } catch {
       invalidVariables.push("NEXT_PUBLIC_API_URL must be a valid HTTP(S) URL");
     }
@@ -41,6 +59,11 @@ if (process.env.NODE_ENV === "production") {
       ) {
         invalidVariables.push(
           "NEXT_PUBLIC_APP_URL must be an HTTP(S) web origin without credentials or a path",
+        );
+      }
+      if (url.protocol !== "https:" || isLoopbackHostname(url.hostname)) {
+        invalidVariables.push(
+          "NEXT_PUBLIC_APP_URL must use a public HTTPS origin in production",
         );
       }
     } catch {

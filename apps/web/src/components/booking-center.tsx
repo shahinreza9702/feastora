@@ -4,17 +4,21 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  LoaderCircle,
   Search,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  authClient,
   dashboardPathForRole,
   type AppRole,
 } from "@/lib/auth-client";
+import {
+  AuthSessionLoading,
+  AuthSessionRecovery,
+} from "@/components/auth-session-status";
+import { loginPathForReturnTo } from "@/lib/auth-redirect";
+import { useAuthSession } from "@/lib/use-auth-session";
 import {
   authenticatedApiJson,
   bookingStatusLabels,
@@ -73,7 +77,7 @@ export function BookingCenter({
   bookingId?: string;
 }) {
   const router = useRouter();
-  const { data: session, isPending } = authClient.useSession();
+  const { session, status, retry } = useAuthSession();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [pagination, setPagination] = useState<BookingList["pagination"] | null>(
@@ -108,18 +112,25 @@ export function BookingCenter({
   const isLoading = loadedKey !== loadKey;
 
   useEffect(() => {
-    if (isPending) return;
-    if (!session) {
-      router.replace("/login");
+    if (status === "loading" || status === "error") return;
+    if (status === "unauthenticated") {
+      router.replace(
+        loginPathForReturnTo(
+          window.location.pathname + window.location.search,
+          window.location.origin,
+        ),
+      );
       return;
     }
-    if (session.user.role !== role) {
+    if (session && session.user.role !== role) {
       router.replace(dashboardPathForRole(session.user.role));
     }
-  }, [isPending, role, router, session]);
+  }, [role, router, session, status]);
 
   useEffect(() => {
-    if (isPending || !session || session.user.role !== role) return;
+    if (status !== "authenticated" || !session || session.user.role !== role) {
+      return;
+    }
     const controller = new AbortController();
     let active = true;
 
@@ -169,13 +180,13 @@ export function BookingCenter({
     };
   }, [
     bookingId,
-    isPending,
     loadKey,
     page,
     refreshKey,
     role,
     search,
     session,
+    status,
     statusFilter,
     fromDate,
     toDate,
@@ -255,19 +266,9 @@ export function BookingCenter({
     setSearch(searchInput.trim());
   }
 
-  if (
-    isPending ||
-    !session ||
-    session.user.role !== role
-  ) {
-    return (
-      <main className="auth-page">
-        <div className="auth-loading" role="status">
-          <LoaderCircle aria-hidden="true" className="auth-spinner" size={20} />
-          Checking your access…
-        </div>
-      </main>
-    );
+  if (status === "error") return <AuthSessionRecovery onRetry={retry} />;
+  if (status !== "authenticated" || !session || session.user.role !== role) {
+    return <AuthSessionLoading message="Checking your access…" />;
   }
 
   const title =

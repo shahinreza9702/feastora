@@ -63,7 +63,7 @@ $rng.Dispose()
 Remove-Variable secret, bytes, lines, rng
 ```
 
-Set the public web URLs in `apps/web/.env.local`; the checked-in example contains local defaults. Never commit `.env` or `.env.local` files.
+Set the public web URLs in `apps/web/.env.local`; the checked-in example contains local defaults. Production must use public HTTPS URLs for `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_APP_URL`. The web production build rejects HTTP and loopback URL values. Never commit `.env` or `.env.local` files.
 
 New email/password accounts are always assigned the `CUSTOMER` role. Passwords must be at least 12 characters and include uppercase and lowercase letters, a number, and a symbol. Email verification is not enabled because no outbound email provider is configured. To bootstrap the first administrator, register the account first, then run:
 
@@ -160,7 +160,7 @@ Payment API tests mock SSLCommerz requests and cover checkout URLs, transaction 
 | `NEXT_PUBLIC_API_URL` | Web | Required for production builds; public API base URL ending in `/api`. |
 | `NEXT_PUBLIC_APP_URL` | Web | Required for production builds; public web origin. |
 
-Development API startup validates MongoDB and Better Auth configuration; production also requires explicit `BETTER_AUTH_URL` and `WEB_ORIGIN`. Production Next.js builds validate both public URL variables. Missing Google credentials do not prevent email/password or catalog functionality; a partial Google configuration produces a warning and leaves Google sign-in disabled.
+Development API startup validates MongoDB and Better Auth configuration; production also requires explicit public HTTPS `BETTER_AUTH_URL` and `WEB_ORIGIN` values. Loopback hosts such as `localhost` are rejected for production auth origins. Production Next.js builds require both public URL variables to use HTTPS and reject loopback hosts. Email login, registration, and Google OAuth callbacks resolve to the configured public web origin; validated internal `returnTo` paths are preserved, while external redirect destinations are rejected. Missing Google credentials do not prevent email/password or catalog functionality; a partial Google configuration produces a warning and leaves Google sign-in disabled.
 
 **Google OAuth:** set both API variables and register `https://<api-host>/api/auth/callback/google` as the provider's authorized redirect URI. For local development, the callback is `http://localhost:5000/api/auth/callback/google`. OAuth was not externally tested because provider credentials are absent.
 

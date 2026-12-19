@@ -5,15 +5,16 @@ export function proxy(request: NextRequest) {
   const sessionCookie = getSessionCookie(request);
   const { pathname } = request.nextUrl;
   const isDashboard = pathname.startsWith("/dashboard");
-  const isAuthPage = pathname === "/login" || pathname === "/register";
 
   if (isDashboard && !sessionCookie) {
-    const loginURL = new URL("/login", request.url);
+    const loginURL = request.nextUrl.clone();
+    loginURL.pathname = "/login";
+    loginURL.search = "";
+    loginURL.searchParams.set(
+      "returnTo",
+      `${pathname}${request.nextUrl.search}`,
+    );
     return NextResponse.redirect(loginURL);
-  }
-
-  if (isAuthPage && sessionCookie) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
   return NextResponse.next();

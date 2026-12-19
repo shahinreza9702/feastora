@@ -81,6 +81,31 @@ test("API core configuration does not require optional Google credentials", () =
   }
 });
 
+test("production auth origins reject localhost and plain HTTP", () => {
+  const keys = [
+    "MONGODB_URI",
+    "BETTER_AUTH_SECRET",
+    "BETTER_AUTH_URL",
+    "WEB_ORIGIN",
+    "NODE_ENV",
+  ] as const;
+  const previous = new Map(
+    keys.map((key) => [key, process.env[key]] as const),
+  );
+  try {
+    process.env.MONGODB_URI = "mongodb://127.0.0.1:27017/caterpro_test";
+    process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("base64url");
+    process.env.BETTER_AUTH_URL = "http://localhost:5000";
+    process.env.WEB_ORIGIN = "http://localhost:3000";
+    process.env.NODE_ENV = "production";
+    assert.throws(validateApiEnvironment, /public HTTPS origin/);
+  } finally {
+    for (const [key, value] of previous) {
+      restoreEnvironment(key, value);
+    }
+  }
+});
+
 test("API startup reports missing required environment variable names", () => {
   const keys = ["MONGODB_URI", "BETTER_AUTH_SECRET", "NODE_ENV"] as const;
   const previous = new Map(

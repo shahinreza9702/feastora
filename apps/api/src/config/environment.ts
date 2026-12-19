@@ -10,6 +10,33 @@ function isHttpOrigin(value: string): boolean {
   }
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    normalized === "localhost" ||
+    normalized.endsWith(".localhost") ||
+    normalized === "0.0.0.0" ||
+    normalized === "::" ||
+    normalized === "::1" ||
+    normalized.startsWith("127.") ||
+    normalized.startsWith("::ffff:127.")
+  );
+}
+
+export function isSecureProductionOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const isOrigin = url.origin === value || `${url.origin}/` === value;
+    return (
+      isOrigin &&
+      url.protocol === "https:" &&
+      !isLoopbackHostname(url.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function validateApiEnvironment(): void {
   const errors: string[] = [];
   const mongoURI = process.env.MONGODB_URI?.trim();
@@ -32,6 +59,8 @@ export function validateApiEnvironment(): void {
       const url = new URL(authURL);
       if (
         (url.protocol !== "http:" && url.protocol !== "https:") ||
+        url.username ||
+        url.password ||
         url.pathname !== "/" ||
         url.search ||
         url.hash
@@ -41,12 +70,24 @@ export function validateApiEnvironment(): void {
     } catch {
       errors.push("BETTER_AUTH_URL must be a valid HTTP(S) API origin");
     }
+    if (
+      process.env.NODE_ENV === "production" &&
+      !isSecureProductionOrigin(authURL)
+    ) {
+      errors.push("BETTER_AUTH_URL must be a public HTTPS origin in production");
+    }
   }
 
   if (webOrigin) {
     const origins = webOrigin.split(",").map((origin) => origin.trim());
     if (origins.some((origin) => !isHttpOrigin(origin))) {
       errors.push("WEB_ORIGIN must contain comma-separated HTTP(S) origins");
+    }
+    if (
+      process.env.NODE_ENV === "production" &&
+      origins.some((origin) => !isSecureProductionOrigin(origin))
+    ) {
+      errors.push("WEB_ORIGIN must contain public HTTPS origins in production");
     }
   }
 

@@ -4,6 +4,12 @@ import { createAuthClient } from "better-auth/react";
 import { adminClient, jwtClient } from "better-auth/client/plugins";
 import { createAccessControl } from "better-auth/plugins";
 
+export {
+  dashboardPathForRole,
+  isAppRole,
+  type AppRole,
+} from "./auth-redirect";
+
 const apiBaseURL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api"
 ).replace(/\/api\/?$/, "");
@@ -59,22 +65,3 @@ export const authClient = createAuthClient({
     jwtClient(),
   ],
 });
-
-export type AppRole = "CUSTOMER" | "MANAGER" | "ADMIN";
-
-export function dashboardPathForRole(role: unknown): string {
-  switch (role) {
-    case "CUSTOMER":
-      return "/dashboard/customer";
-    case "MANAGER":
-      return "/dashboard/manager";
-    case "ADMIN":
-      return "/dashboard/admin";
-    default:
-      return "/unauthorized";
-  }
-}
-
-export function isAppRole(value: unknown): value is AppRole {
-  return value === "CUSTOMER" || value === "MANAGER" || value === "ADMIN";
-}

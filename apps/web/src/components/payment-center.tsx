@@ -3,17 +3,19 @@
 import {
   ArrowLeft,
   ArrowRight,
-  LoaderCircle,
   RefreshCw,
   Search,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { dashboardPathForRole } from "@/lib/auth-client";
 import {
-  authClient,
-  dashboardPathForRole,
-} from "@/lib/auth-client";
+  AuthSessionLoading,
+  AuthSessionRecovery,
+} from "@/components/auth-session-status";
+import { loginPathForReturnTo } from "@/lib/auth-redirect";
+import { useAuthSession } from "@/lib/use-auth-session";
 import { formatBookingDate } from "@/lib/bookings";
 import { formatPrice } from "@/lib/packages";
 import {
@@ -66,7 +68,7 @@ export function PaymentCenter({
   paymentId?: string;
 }) {
   const router = useRouter();
-  const { data: session, isPending } = authClient.useSession();
+  const { session, status, retry } = useAuthSession();
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [payment, setPayment] = useState<PaymentRecord | null>(null);
   const [pagination, setPagination] = useState<PaymentList["pagination"] | null>(
@@ -94,18 +96,25 @@ export function PaymentCenter({
   const isLoading = loadedKey !== loadKey;
 
   useEffect(() => {
-    if (isPending) return;
-    if (!session) {
-      router.replace("/login");
+    if (status === "loading" || status === "error") return;
+    if (status === "unauthenticated") {
+      router.replace(
+        loginPathForReturnTo(
+          window.location.pathname + window.location.search,
+          window.location.origin,
+        ),
+      );
       return;
     }
-    if (session.user.role !== role) {
+    if (session && session.user.role !== role) {
       router.replace(dashboardPathForRole(session.user.role));
     }
-  }, [isPending, role, router, session]);
+  }, [role, router, session, status]);
 
   useEffect(() => {
-    if (isPending || !session || session.user.role !== role) return;
+    if (status !== "authenticated" || !session || session.user.role !== role) {
+      return;
+    }
     const controller = new AbortController();
     let active = true;
 
@@ -157,7 +166,6 @@ export function PaymentCenter({
     };
   }, [
     fromDate,
-    isPending,
     loadKey,
     page,
     paymentId,
@@ -165,6 +173,7 @@ export function PaymentCenter({
     role,
     search,
     session,
+    status,
     statusFilter,
     toDate,
   ]);
@@ -175,15 +184,9 @@ export function PaymentCenter({
     setSearch(searchInput.trim());
   }
 
-  if (isPending || !session || session.user.role !== role) {
-    return (
-      <main className="auth-page">
-        <div className="auth-loading" role="status">
-          <LoaderCircle aria-hidden="true" className="auth-spinner" size={20} />
-          Checking your access…
-        </div>
-      </main>
-    );
+  if (status === "error") return <AuthSessionRecovery onRetry={retry} />;
+  if (status !== "authenticated" || !session || session.user.role !== role) {
+    return <AuthSessionLoading message="Checking your access…" />;
   }
 
   if (paymentId) {

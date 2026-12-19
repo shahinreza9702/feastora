@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { authRedirectContext } from "@/lib/auth-redirect";
 
 const apiBaseURL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api";
-const appBaseURL =
-  process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
 interface GoogleConfig {
   googleEnabled: boolean;
@@ -64,9 +63,14 @@ export function GoogleSignIn({
     onError("");
     onBusyChange(true);
     try {
+      const redirect = authRedirectContext(window.location.search, {
+        configuredAppURL: process.env.NEXT_PUBLIC_APP_URL,
+        currentOrigin: window.location.origin,
+        isProduction: process.env.NODE_ENV === "production",
+      });
       const { error } = await authClient.signIn.social({
         provider: "google",
-        callbackURL: `${appBaseURL.replace(/\/$/, "")}/dashboard`,
+        callbackURL: redirect.callbackURL,
       });
       if (error) {
         onError(error.message ?? "Google sign-in failed");
