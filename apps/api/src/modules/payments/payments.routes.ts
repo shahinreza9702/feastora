@@ -873,9 +873,165 @@ paymentsRouter.get(
 );
 
 paymentsRouter.get(
+  "/manager",
+  authenticate,
+  requireRole("MANAGER"),
+  async (req, res, next) => {
+    try {
+      const parsed = paymentListQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        sendValidationError(res, parsed.error, "Invalid payment list query");
+        return;
+      }
+      const user = req.authUser;
+      if (!user) {
+        res.status(401).json({ success: false, message: "Authentication is required" });
+        return;
+      }
+      const { page, pageSize, sort } = parsed.data;
+      const managerId = new mongoose.Types.ObjectId(user.id);
+      const [facet] = await Payment.aggregate<{
+        items: Array<{
+          _id: mongoose.Types.ObjectId;
+          bookingId: mongoose.Types.ObjectId;
+          customerId: mongoose.Types.ObjectId;
+          transactionId: string;
+          provider: "SSLCOMMERZ";
+          amount: number;
+          currency: "BDT";
+          paymentStatus: string;
+          gatewayStatus: string;
+          gatewayTransactionId: string;
+          failureReason: string;
+          initiatedAt: Date;
+          validatedAt?: Date;
+          processedAt?: Date;
+          completedAt?: Date;
+          createdAt: Date;
+          updatedAt: Date;
+          booking: {
+            _id: mongoose.Types.ObjectId;
+            bookingReference: string;
+            status: string;
+            event: { title: string; startsAt: Date };
+            packageSnapshot: { name: string };
+            totalAmount: number;
+            currency: "BDT";
+            paymentStatus: string;
+          };
+        }>;
+        pagination: Array<{ total: number }>;
+      }>([
+        { $match: buildPaymentFilter(parsed.data) },
+        {
+          $lookup: {
+            from: Booking.collection.name,
+            localField: "bookingId",
+            foreignField: "_id",
+            as: "booking",
+          },
+        },
+        { $unwind: "$booking" },
+        { $match: { "booking.managerId": managerId } },
+        {
+          $facet: {
+            items: [
+              { $sort: { createdAt: sort === "createdAsc" ? 1 : -1 } },
+              { $skip: (page - 1) * pageSize },
+              { $limit: pageSize },
+              {
+                $project: {
+                  _id: 1,
+                  bookingId: 1,
+                  customerId: 1,
+                  transactionId: 1,
+                  provider: 1,
+                  amount: 1,
+                  currency: 1,
+                  paymentStatus: 1,
+                  gatewayStatus: 1,
+                  gatewayTransactionId: 1,
+                  failureReason: 1,
+                  initiatedAt: 1,
+                  validatedAt: 1,
+                  processedAt: 1,
+                  completedAt: 1,
+                  createdAt: 1,
+                  updatedAt: 1,
+                  booking: {
+                    _id: "$booking._id",
+                    bookingReference: "$booking.bookingReference",
+                    status: "$booking.status",
+                    event: {
+                      title: "$booking.event.title",
+                      startsAt: "$booking.event.startsAt",
+                    },
+                    packageSnapshot: {
+                      name: "$booking.packageSnapshot.name",
+                    },
+                    totalAmount: "$booking.totalAmount",
+                    currency: "$booking.currency",
+                    paymentStatus: "$booking.payment.status",
+                  },
+                },
+              },
+            ],
+            pagination: [{ $count: "total" }],
+          },
+        },
+      ]);
+      const items = facet?.items ?? [];
+      const customerIds = [
+        ...new Set(items.map((item) => item.customerId.toString())),
+      ];
+      const customers =
+        customerIds.length > 0
+          ? await getAuthDatabase()
+              .collection<AuthUserRecord>("user")
+              .find({
+                _id: { $in: customerIds.map((id) => new ObjectId(id)) },
+              })
+              .project<{ _id: ObjectId; name?: string; email?: string }>({
+                name: 1,
+                email: 1,
+              })
+              .toArray()
+          : [];
+      const customerById = new Map(
+        customers.map((customer) => [customer._id.toString(), customer]),
+      );
+      const total = facet?.pagination[0]?.total ?? 0;
+      res.json({
+        success: true,
+        data: {
+          items: items.map((item) => {
+            const customer = customerById.get(item.customerId.toString());
+            return {
+              ...item,
+              gatewayValidationId: "",
+              customer: customer
+                ? { name: customer.name ?? "", email: customer.email ?? "" }
+                : null,
+            };
+          }),
+          pagination: {
+            page,
+            pageSize,
+            total,
+            totalPages: Math.ceil(total / pageSize),
+          },
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+paymentsRouter.get(
   "/:paymentId",
   authenticate,
-  requireRole("CUSTOMER", "ADMIN"),
+  requireRole("CUSTOMER", "MANAGER", "ADMIN"),
   async (req, res, next) => {
     try {
       const id = parseId(req.params.paymentId);
@@ -885,13 +1041,31 @@ paymentsRouter.get(
       }
       const payment = await Payment.findById(id).lean();
       const user = req.authUser;
-      if (!payment || !user || !canAccessPayment(user.role, user.id, payment)) {
+      if (!payment || !user) {
         res.status(404).json({ success: false, message: "Payment not found" });
         return;
       }
       const booking = await Booking.findById(payment.bookingId)
-        .select("bookingReference status event.title event.startsAt packageSnapshot totalAmount currency payment.status")
+        .select("bookingReference customerId managerId status event.title event.startsAt packageSnapshot totalAmount currency payment.status")
         .lean();
+      const canView =
+        user.role === "ADMIN" ||
+        canAccessPayment(user.role, user.id, payment) ||
+        (user.role === "MANAGER" &&
+          booking?.managerId.toString() === user.id);
+      if (!canView) {
+        res.status(404).json({ success: false, message: "Payment not found" });
+        return;
+      }
+      const customer =
+        user.role === "MANAGER" && booking
+          ? await getAuthDatabase()
+              .collection<AuthUserRecord>("user")
+              .findOne(
+                { _id: new ObjectId(booking.customerId.toString()) },
+                { projection: { name: 1, email: 1 } },
+              )
+          : null;
       res.json({
         success: true,
         data: {
@@ -908,6 +1082,13 @@ paymentsRouter.get(
                 paymentStatus: booking.payment.status,
               }
             : null,
+          ...(user.role === "MANAGER"
+            ? {
+                customer: customer
+                  ? { name: customer.name ?? "", email: customer.email ?? "" }
+                  : null,
+              }
+            : {}),
         },
       });
     } catch (error) {

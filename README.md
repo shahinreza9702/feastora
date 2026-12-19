@@ -11,7 +11,9 @@ CaterPro is a catering discovery and service-management platform. The repository
 - API health endpoint, security headers, CORS allow-list, request rate limiting, and JSON error responses.
 - Better Auth email/password and optional Google OAuth, backed by the existing MongoDB connection.
 - Role-aware customer, manager, and administrator dashboards with protected routes.
+- Role-scoped dashboard analytics, including booking trends, package popularity, and verified payment revenue.
 - EdDSA JWT access tokens verified by the API through Better Auth's JWKS endpoint; API requests also check the live MongoDB session and current user role.
+- Administrator user and category management, plus administrator/manager package management with server-enforced ownership.
 - Administrator-only role updates and a bootstrap command for assigning the first administrator.
 - Customer-only Gemini assistant that selects recommendations from the live catalog and calculates estimates on the server.
 - Customer booking requests and history, manager assignment/decision/progress workflows, and administrator booking search and detail views.
@@ -105,6 +107,14 @@ Package list queries are served by `GET /api/packages` with optional `search`, `
 
 Auth routes are served by Better Auth under `/api/auth/*`. `GET /api/me` and the role-specific `/api/customer/me`, `/api/manager/me`, and `/api/admin/me` endpoints require an `Authorization: Bearer <JWT>` header. `PATCH /api/admin/users/:userId/role` is restricted to administrators and accepts only `CUSTOMER`, `MANAGER`, or `ADMIN`. Web clients should use `authenticatedApiFetch` to request and attach a short-lived access token. Logout revokes the underlying session, and a changed database role invalidates old role claims on the next protected API request.
 
+## Dashboards and management
+
+The role-specific dashboard entry point at `/dashboard` directs authenticated users to the dashboard for their server-confirmed role. Each dashboard loads its own analytics from `GET /api/dashboard/overview`; optional `from` and `to` query parameters select an inclusive UTC date range (up to 366 days). Booking counts and status summaries are scoped to the signed-in customer, assigned manager, or administrator. Revenue includes only provider-verified successful payments; pending amounts are reported separately. These values are calculated from database records and are not accepted from the browser.
+
+Administrators can manage accounts at `/dashboard/admin/users`, categories at `/dashboard/admin/categories`, and packages at `/dashboard/admin/packages`. The corresponding API routes are `/api/admin/users`, `/api/admin/categories`, and `/api/admin/packages`; user-role changes use `PATCH /api/admin/users/:userId/role`. Account listings return only profile and role/status fields, not credential records. Category removal deactivates the category to preserve existing package references. Package removal archives the package so historical booking snapshots remain intact.
+
+Managers can manage only packages assigned to their authenticated account at `/dashboard/manager/packages` and review payments associated with their bookings at `/dashboard/manager/payments`. The manager package API derives ownership from the live authenticated user and does not accept a client-supplied manager ID or featured status. Administrators can assign packages to active manager accounts. Package and category create/update requests validate referenced active records and report duplicate slugs as conflicts.
+
 ## Booking workflow
 
 Customers can request catering from a package detail page or review requests at `/dashboard/customer/bookings`. Booking requests require a future start and end time, event title and type, location, guest count, and contact phone. The API derives the customer identity from the authenticated session, reads the current package price and minimum guest count from MongoDB, and assigns the manager already configured on that package. A booking is rejected if its package is unavailable or its assigned account is not an active `MANAGER`. Client-supplied financial or ownership fields such as `totalAmount`, `pricePerPerson`, `customerId`, `managerId`, and `status` are rejected.
@@ -136,7 +146,8 @@ Payment endpoints:
 
 - `POST /api/payments/initiate`, `GET /api/payments/my`, and `GET /api/payments/:paymentId` — authenticated customers.
 - `POST /api/payments/callbacks/success`, `/fail`, `/cancel`, and `/ipn` — SSLCommerz callbacks; only verified outcomes update a booking.
-- `GET /api/payments/admin`, `GET /api/payments/admin/:paymentId`, and `GET /api/payments/:paymentId` — administrators can search transaction IDs, filter and inspect transaction records. The shared detail endpoint enforces customer ownership for customer requests.
+- `GET /api/payments/admin` and `GET /api/payments/admin/:paymentId` — administrators can search transaction IDs, filter and inspect transaction records.
+- `GET /api/payments/manager` and `GET /api/payments/:paymentId` — managers can inspect payments only for bookings assigned to them; the shared detail endpoint enforces customer ownership for customer requests.
 
 Payment API tests mock SSLCommerz requests and cover checkout URLs, transaction validation, signature checks, exact amount/currency matching, eligibility, and route authentication. No real merchant credentials or live/sandbox gateway transaction is used by the automated tests. No payment database integration test is run against `MONGODB_URI`.
 

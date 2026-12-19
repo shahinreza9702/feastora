@@ -71,6 +71,8 @@ export const bookingListQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(50).default(20),
     status: z.enum(BOOKING_STATUSES).optional(),
     search: z.string().trim().max(100).optional(),
+    customerId: objectIdSchema.optional(),
+    managerId: objectIdSchema.optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     sort: z.enum(["eventAsc", "eventDesc", "createdDesc"]).default("createdDesc"),

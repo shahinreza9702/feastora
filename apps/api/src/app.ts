@@ -15,12 +15,18 @@ import { aiRouter } from "./modules/ai/ai.routes.ts";
 import { adminAuthRouter } from "./modules/admin/auth.routes.ts";
 import { authProfileRouter } from "./modules/auth/auth.routes.ts";
 import { categoriesRouter } from "./modules/categories/categories.routes.ts";
+import { adminCategoriesRouter } from "./modules/categories/management.routes.ts";
+import { dashboardRouter } from "./modules/dashboard/dashboard.routes.ts";
 import {
   adminBookingsRouter,
   bookingsRouter,
   managerBookingsRouter,
 } from "./modules/bookings/bookings.routes.ts";
 import { paymentsRouter } from "./modules/payments/payments.routes.ts";
+import {
+  adminPackagesRouter,
+  managerPackagesRouter,
+} from "./modules/packages/management.routes.ts";
 import { packagesRouter } from "./modules/packages/packages.routes.ts";
 
 const app: Express = express();
@@ -72,8 +78,12 @@ app.get("/api/health", (_req: Request, res: Response) => {
 app.use("/availability", availabilityRouter);
 app.use("/api/availability", availabilityRouter);
 app.use("/api/ai", aiRouter);
+app.use("/api/dashboard", dashboardRouter);
 app.use("/api/categories", categoriesRouter);
+app.use("/api/admin/categories", adminCategoriesRouter);
 app.use("/api/packages", packagesRouter);
+app.use("/api/admin/packages", adminPackagesRouter);
+app.use("/api/manager/packages", managerPackagesRouter);
 app.use("/api/bookings", bookingsRouter);
 app.use("/api/manager/bookings", managerBookingsRouter);
 app.use("/api/admin/bookings", adminBookingsRouter);

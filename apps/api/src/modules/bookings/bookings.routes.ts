@@ -88,6 +88,12 @@ function buildBookingFilter(
   const filter: Record<string, unknown> = {};
   if (role === "CUSTOMER") filter.customerId = new mongoose.Types.ObjectId(userId);
   if (role === "MANAGER") filter.managerId = new mongoose.Types.ObjectId(userId);
+  if (role === "ADMIN" && query.customerId) {
+    filter.customerId = new mongoose.Types.ObjectId(query.customerId);
+  }
+  if (role === "ADMIN" && query.managerId) {
+    filter.managerId = new mongoose.Types.ObjectId(query.managerId);
+  }
   if (query.status) filter.status = query.status;
   if (query.from || query.to) {
     const startsAt: { $gte?: Date; $lt?: Date } = {};
@@ -133,6 +139,16 @@ async function listBookings(
   const parsed = bookingListQuerySchema.safeParse(req.query);
   if (!parsed.success) {
     sendValidationError(res, parsed.error, "Invalid booking list query");
+    return;
+  }
+  if (
+    role !== "ADMIN" &&
+    (parsed.data.customerId !== undefined || parsed.data.managerId !== undefined)
+  ) {
+    res.status(400).json({
+      success: false,
+      message: "Customer and manager filters are available only to administrators",
+    });
     return;
   }
 

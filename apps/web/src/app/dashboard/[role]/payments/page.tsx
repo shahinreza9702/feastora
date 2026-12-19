@@ -7,7 +7,9 @@ export default async function PaymentsPage({
   params: Promise<{ role: string }>;
 }) {
   const { role } = await params;
-  if (role !== "customer" && role !== "admin") notFound();
+  if (role !== "customer" && role !== "manager" && role !== "admin") notFound();
 
-  return <PaymentCenter role={role === "admin" ? "ADMIN" : "CUSTOMER"} />;
+  const paymentRole =
+    role === "admin" ? "ADMIN" : role === "manager" ? "MANAGER" : "CUSTOMER";
+  return <PaymentCenter role={paymentRole} />;
 }

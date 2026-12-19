@@ -125,6 +125,7 @@ const bookingSchema = new mongoose.Schema(
 
 bookingSchema.index({ bookingReference: 1 }, { unique: true });
 bookingSchema.index({ customerId: 1, createdAt: -1 });
+bookingSchema.index({ managerId: 1, createdAt: -1 });
 bookingSchema.index({ managerId: 1, status: 1, "event.startsAt": 1 });
 bookingSchema.index({ status: 1, "event.startsAt": 1 });
 

@@ -13,6 +13,7 @@ import {
   dashboardPathForRole,
   type AppRole,
 } from "@/lib/auth-client";
+import { DashboardOverview } from "@/components/dashboard-overview";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { useAuthSession } from "@/lib/use-auth-session";
 
@@ -77,7 +78,7 @@ export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
   }
 
   return (
-    <main className="dashboard-page">
+    <main className="dashboard-page dashboard-page--overview">
       <section aria-labelledby="dashboard-title" className="dashboard-card">
         <span className="eyebrow">{roleLabels[role]} account</span>
         <h1 id="dashboard-title">Welcome, {session.user.name}</h1>
@@ -113,6 +114,44 @@ export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
               Manage transactions
             </Link>
           ) : null}
+          {role === "MANAGER" ? (
+            <>
+              <Link
+                className="button button--quiet"
+                href="/dashboard/manager/payments"
+              >
+                Payment records
+              </Link>
+              <Link
+                className="button button--quiet"
+                href="/dashboard/manager/packages"
+              >
+                Manage packages
+              </Link>
+            </>
+          ) : null}
+          {role === "ADMIN" ? (
+            <>
+              <Link
+                className="button button--quiet"
+                href="/dashboard/admin/users"
+              >
+                Manage users
+              </Link>
+              <Link
+                className="button button--quiet"
+                href="/dashboard/admin/categories"
+              >
+                Manage categories
+              </Link>
+              <Link
+                className="button button--quiet"
+                href="/dashboard/admin/packages"
+              >
+                Manage packages
+              </Link>
+            </>
+          ) : null}
           {role === "CUSTOMER" ? (
             <Link className="button button--quiet" href="/packages">
               Browse packages
@@ -132,6 +171,10 @@ export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
           {isSigningOut ? "Signing out…" : "Sign out"}
         </button>
       </section>
+      <DashboardOverview
+        role={role}
+        userId={session.user.id}
+      />
     </main>
   );
 }

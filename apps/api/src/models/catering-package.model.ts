@@ -47,6 +47,7 @@ const cateringPackageSchema = new mongoose.Schema(
 
 cateringPackageSchema.index({ slug: 1 }, { unique: true });
 cateringPackageSchema.index({ isVisible: 1, isAvailable: 1, isDeleted: 1, pricePerPerson: 1 });
+cateringPackageSchema.index({ managerId: 1, isDeleted: 1, updatedAt: -1 });
 cateringPackageSchema.index({ name: "text", description: "text" });
 
 export const CateringPackage =

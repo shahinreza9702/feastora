@@ -34,17 +34,20 @@ const paymentStatuses: PaymentStatus[] = [
   "CANCELLED",
 ];
 
-function listEndpoint(role: "CUSTOMER" | "ADMIN"): string {
-  return role === "ADMIN" ? "/admin" : "/my";
+type PaymentViewerRole = "CUSTOMER" | "MANAGER" | "ADMIN";
+
+function listEndpoint(role: PaymentViewerRole): string {
+  if (role === "ADMIN") return "/admin";
+  return role === "MANAGER" ? "/manager" : "/my";
 }
 
-function detailEndpoint(role: "CUSTOMER" | "ADMIN", id: string): string {
+function detailEndpoint(role: PaymentViewerRole, id: string): string {
   return role === "ADMIN"
     ? `/admin/${encodeURIComponent(id)}`
     : `/${encodeURIComponent(id)}`;
 }
 
-function dashboardPath(role: "CUSTOMER" | "ADMIN"): string {
+function dashboardPath(role: PaymentViewerRole): string {
   return `/dashboard/${role.toLowerCase()}/payments`;
 }
 
@@ -64,7 +67,7 @@ export function PaymentCenter({
   role,
   paymentId,
 }: {
-  role: "CUSTOMER" | "ADMIN";
+  role: PaymentViewerRole;
   paymentId?: string;
 }) {
   const router = useRouter();
@@ -259,6 +262,11 @@ export function PaymentCenter({
                         <div><dt>Manager</dt><dd>{payment.manager?.name ?? "Unavailable"}</dd></div>
                         <div><dt>Manager email</dt><dd>{payment.manager?.email ?? "Unavailable"}</dd></div>
                       </>
+                    ) : role === "MANAGER" ? (
+                      <>
+                        <div><dt>Customer</dt><dd>{payment.customer?.name ?? "Unavailable"}</dd></div>
+                        <div><dt>Customer email</dt><dd>{payment.customer?.email ?? "Unavailable"}</dd></div>
+                      </>
                     ) : null}
                   </dl>
                 </div>
@@ -306,14 +314,23 @@ export function PaymentCenter({
     );
   }
 
-  const title = role === "ADMIN" ? "All transactions" : "Your payments";
+  const title =
+    role === "ADMIN"
+      ? "All transactions"
+      : role === "MANAGER"
+        ? "Payments for assigned bookings"
+        : "Your payments";
   return (
     <main className="booking-page">
       <div className="booking-page__inner">
         <div className="booking-center__heading">
           <div>
             <span className="eyebrow">
-              {role === "ADMIN" ? "administrator workspace" : "customer workspace"}
+              {role === "ADMIN"
+                ? "administrator workspace"
+                : role === "MANAGER"
+                  ? "manager workspace"
+                  : "customer workspace"}
             </span>
             <h1>{title}</h1>
           </div>
@@ -373,7 +390,7 @@ export function PaymentCenter({
                 value={toDate}
               />
             </label>
-            {role === "ADMIN" ? (
+            {role !== "CUSTOMER" ? (
               <button className="button button--small" type="submit">
                 Apply filters
               </button>
@@ -394,7 +411,9 @@ export function PaymentCenter({
           <p className="notice booking-center__notice">
             {role === "CUSTOMER"
               ? "No payments yet. Completed bookings can be paid from their detail pages."
-              : "No transactions match these filters."}
+              : role === "MANAGER"
+                ? "No payment records match your assigned bookings."
+                : "No transactions match these filters."}
           </p>
         ) : (
           <>
@@ -417,7 +436,7 @@ export function PaymentCenter({
                     <strong>{formatPrice(item.amount)}</strong>
                   </div>
                   <PaymentStatusBadge status={item.paymentStatus} />
-                  {role === "ADMIN" ? (
+                  {role !== "CUSTOMER" ? (
                     <span className="payment-list-card__manager">
                       Customer: {item.customer?.name ?? "Unavailable"} ·{" "}
                       {item.customer?.email ?? "Unavailable"}
