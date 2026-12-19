@@ -13,6 +13,7 @@ import {
   type AuthUserRecord,
 } from "./auth.ts";
 import { connectToDatabase, disconnectFromDatabase } from "../config/database.ts";
+import { validateApiEnvironment } from "../config/environment.ts";
 
 const isolatedMongoUri = process.env.AUTH_TEST_MONGODB_URI;
 
@@ -37,17 +38,66 @@ test("Google OAuth requires both provider credentials", () => {
   const oldClientId = process.env.GOOGLE_CLIENT_ID;
   const oldClientSecret = process.env.GOOGLE_CLIENT_SECRET;
   try {
-    process.env.GOOGLE_CLIENT_ID = "test-client-id";
+    process.env.GOOGLE_CLIENT_ID = `test-${randomUUID()}`;
     delete process.env.GOOGLE_CLIENT_SECRET;
     assert.equal(isGoogleOAuthConfigured(), false);
 
-    process.env.GOOGLE_CLIENT_SECRET = "test-client-secret";
+    process.env.GOOGLE_CLIENT_SECRET = randomBytes(32).toString("base64url");
     assert.equal(isGoogleOAuthConfigured(), true);
     process.env.GOOGLE_CLIENT_ID = " ";
     assert.equal(isGoogleOAuthConfigured(), false);
   } finally {
     restoreEnvironment("GOOGLE_CLIENT_ID", oldClientId);
     restoreEnvironment("GOOGLE_CLIENT_SECRET", oldClientSecret);
+  }
+});
+
+test("API core configuration does not require optional Google credentials", () => {
+  const keys = [
+    "MONGODB_URI",
+    "BETTER_AUTH_SECRET",
+    "BETTER_AUTH_URL",
+    "WEB_ORIGIN",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "NODE_ENV",
+  ] as const;
+  const previous = new Map(
+    keys.map((key) => [key, process.env[key]] as const),
+  );
+  try {
+    process.env.MONGODB_URI = "mongodb://127.0.0.1:27017/caterpro_test";
+    process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("base64url");
+    process.env.BETTER_AUTH_URL = "http://localhost:5000";
+    process.env.WEB_ORIGIN = "http://localhost:3000";
+    process.env.NODE_ENV = "test";
+    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_SECRET;
+    assert.doesNotThrow(validateApiEnvironment);
+  } finally {
+    for (const [key, value] of previous) {
+      restoreEnvironment(key, value);
+    }
+  }
+});
+
+test("API startup reports missing required environment variable names", () => {
+  const keys = ["MONGODB_URI", "BETTER_AUTH_SECRET", "NODE_ENV"] as const;
+  const previous = new Map(
+    keys.map((key) => [key, process.env[key]] as const),
+  );
+  try {
+    delete process.env.MONGODB_URI;
+    delete process.env.BETTER_AUTH_SECRET;
+    process.env.NODE_ENV = "test";
+    assert.throws(
+      validateApiEnvironment,
+      /MONGODB_URI is required; BETTER_AUTH_SECRET must be set/,
+    );
+  } finally {
+    for (const [key, value] of previous) {
+      restoreEnvironment(key, value);
+    }
   }
 });
 
@@ -70,6 +120,10 @@ test(
       `manager-${randomUUID()}@example.test`,
       `weak-${randomUUID()}@example.test`,
     ];
+    const testPassword =
+      `Test-${randomBytes(24).toString("base64url")}aA1!`;
+    const weakPassword = `lower-${randomBytes(18).toString("hex")}`;
+    const invalidPassword = randomBytes(32).toString("base64url");
     const oldMongoUri = process.env.MONGODB_URI;
     const oldAuthSecret = process.env.BETTER_AUTH_SECRET;
     const oldAuthURL = process.env.BETTER_AUTH_URL;
@@ -166,7 +220,7 @@ test(
       body: {
         name: "Weak Password",
         email: emails[2],
-        password: "weakpassword123",
+        password: weakPassword,
       },
     });
     assert.equal(weakSignup.ok, false, "weak passwords must be rejected");
@@ -175,7 +229,7 @@ test(
       body: {
         name: "Auth Test",
         email: emails[0],
-        password: "CaterPro-Test-42!",
+        password: testPassword,
         role: "ADMIN",
       },
     });
@@ -189,13 +243,13 @@ test(
       body: {
         name: "Duplicate User",
         email: emails[0],
-        password: "CaterPro-Test-42!",
+        password: testPassword,
       },
     });
     assert.equal(duplicateSignup.ok, false, "duplicate accounts must be rejected");
 
     const invalidLogin = await request("/api/auth/sign-in/email", {
-      body: { email: emails[0], password: "not-the-right-password" },
+      body: { email: emails[0], password: invalidPassword },
     });
     assert.equal(invalidLogin.ok, false, "invalid credentials must be rejected");
 
@@ -247,7 +301,7 @@ test(
       body: {
         name: "Manager Test",
         email: emails[1],
-        password: "CaterPro-Test-42!",
+        password: testPassword,
       },
     });
     assert.equal(managerSignup.status, 200);

@@ -33,7 +33,7 @@ function objectIdFromClaim(value: string): ObjectId | undefined {
 
 function getIssuer(): string {
   const value =
-    process.env.BETTER_AUTH_URL ??
+    process.env.BETTER_AUTH_URL?.trim() ??
     `http://localhost:${process.env.PORT ?? "5000"}`;
   return value.replace(/\/+$/, "");
 }

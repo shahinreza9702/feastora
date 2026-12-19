@@ -13,7 +13,7 @@ export class AuthConfigurationError extends Error {
 }
 
 async function createAuth() {
-  const uri = process.env.MONGODB_URI;
+  const uri = process.env.MONGODB_URI?.trim();
   if (!uri) {
     throw new AuthConfigurationError("MONGODB_URI is required for authentication");
   }
@@ -22,7 +22,7 @@ async function createAuth() {
   try {
     await client.connect();
     const baseURL = (
-      process.env.BETTER_AUTH_URL ??
+      process.env.BETTER_AUTH_URL?.trim() ??
       `http://localhost:${process.env.PORT ?? "5000"}`
     ).replace(/\/+$/, "");
     if (process.env.NODE_ENV === "production" && !process.env.BETTER_AUTH_URL) {

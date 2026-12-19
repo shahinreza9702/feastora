@@ -3,11 +3,13 @@ import { createServer } from "node:http";
 import app from "./app.ts";
 import { closeAuthDatabase } from "./auth/auth.ts";
 import { connectToDatabase, disconnectFromDatabase } from "./config/database.ts";
+import { validateApiEnvironment } from "./config/environment.ts";
 
 const port = Number(process.env.PORT ?? 5000);
 const server = createServer(app);
 
 async function start(): Promise<void> {
+  validateApiEnvironment();
   await connectToDatabase();
   server.listen(port, () => {
     console.log(`CaterPro API listening on port ${port}`);

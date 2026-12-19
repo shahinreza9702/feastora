@@ -37,17 +37,30 @@ if (-not (Test-Path apps\api\.env)) { Copy-Item apps\api\.env.example apps\api\.
 if (-not (Test-Path apps\web\.env.local)) { Copy-Item apps\web\.env.example apps\web\.env.local }
 ```
 
-Set `MONGODB_URI`, `BETTER_AUTH_SECRET`, and `BETTER_AUTH_URL` in `apps/api/.env`. Generate a secret locally with:
+Keep existing `.env` values intact. The API requires `MONGODB_URI` and a `BETTER_AUTH_SECRET` of at least 32 characters. To generate a secret directly into a blank API env entry without printing it or replacing a populated value:
 
 ```powershell
-node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url') + '\n')"
+$envPath = 'apps\api\.env'
+$lines = Get-Content $envPath
+if (Select-String -Quiet -Path $envPath -Pattern '^BETTER_AUTH_SECRET=.+$') {
+  throw 'BETTER_AUTH_SECRET is already populated; it was not changed.'
+}
+$bytes = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$secret = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+if ($lines -match '^BETTER_AUTH_SECRET=$') {
+  $lines = $lines | ForEach-Object { $_ -replace '^BETTER_AUTH_SECRET=$', "BETTER_AUTH_SECRET=$secret" }
+} else {
+  $lines += "BETTER_AUTH_SECRET=$secret"
+}
+$encoding = New-Object System.Text.UTF8Encoding -ArgumentList $false
+[System.IO.File]::WriteAllLines((Resolve-Path $envPath).Path, [string[]]$lines, $encoding)
+$rng.Dispose()
+Remove-Variable secret, bytes, lines, rng
 ```
 
-Set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_APP_URL` in `apps/web/.env.local` if they differ from the example. Never commit `.env` or `.env.local` files.
-
-Google sign-in is enabled only when both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in the API environment. Register `http://localhost:5000/api/auth/callback/google` as the local Google OAuth redirect URI (replace the host for deployment). Without these credentials, the email/password flow continues to work and the web app explains that Google sign-in is unavailable.
-
-If the production web and API are on separate subdomains, set `AUTH_COOKIE_DOMAIN` to their common parent domain (for example, `example.com`) so the Next.js route guard can see the Better Auth session cookie. Leave it empty for localhost or deployments using one hostname.
+Set the public web URLs in `apps/web/.env.local`; the checked-in example contains local defaults. Never commit `.env` or `.env.local` files.
 
 New email/password accounts are always assigned the `CUSTOMER` role. Passwords must be at least 12 characters and include uppercase and lowercase letters, a number, and a symbol. Email verification is not enabled because no outbound email provider is configured. To bootstrap the first administrator, register the account first, then run:
 
@@ -92,7 +105,31 @@ Authentication integration tests require `AUTH_TEST_MONGODB_URI` to point to a d
 
 ## Environment configuration
 
-- API: `apps/api/.env.example`
-- Web: `apps/web/.env.example`
+- Root `.env`: not used; application variables belong in their app-specific files.
+- API local secrets and server config: `apps/api/.env` (ignored by Git); template: `apps/api/.env.example`.
+- Web public config: `apps/web/.env.local` (ignored by Git); template: `apps/web/.env.example`.
 
-Production deployment still requires configuring MongoDB, a strong Better Auth secret, HTTPS web/API origins, Google OAuth credentials if desired, payment gateway credentials, and the Gemini API key as those integrations are implemented. The API must receive the exact public API origin in `BETTER_AUTH_URL`, and `WEB_ORIGIN` must list the allowed web origin(s).
+| Variable | File | Requirement |
+| --- | --- | --- |
+| `MONGODB_URI` | API | Required. Used by Mongoose and the Better Auth MongoDB adapter. |
+| `BETTER_AUTH_SECRET` | API | Required. Use a randomly generated secret of at least 32 characters; never expose it to the web app. |
+| `BETTER_AUTH_URL` | API | Required in production; exact HTTP(S) API origin. Development defaults to localhost. |
+| `WEB_ORIGIN` | API | Required in production; comma-separated allowed web origins. Development defaults to localhost. |
+| `PORT` | API | Optional; defaults to `5000`. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | API | Optional pair. Google OAuth is disabled unless both are supplied. |
+| `AUTH_COOKIE_DOMAIN` | API | Optional; set only when web and API use subdomains sharing a parent domain. |
+| `AUTH_TEST_MONGODB_URI` | API | Optional; only for auth integration tests, and must target a dedicated database ending in `_test`. Tests never fall back to `MONGODB_URI`. |
+| `NEXT_PUBLIC_API_URL` | Web | Required for production builds; public API base URL ending in `/api`. |
+| `NEXT_PUBLIC_APP_URL` | Web | Required for production builds; public web origin. |
+
+Development API startup validates MongoDB and Better Auth configuration; production also requires explicit `BETTER_AUTH_URL` and `WEB_ORIGIN`. Production Next.js builds validate both public URL variables. Missing Google credentials do not prevent email/password or catalog functionality; a partial Google configuration produces a warning and leaves Google sign-in disabled.
+
+**Google OAuth:** set both API variables and register `https://<api-host>/api/auth/callback/google` as the provider's authorized redirect URI. For local development, the callback is `http://localhost:5000/api/auth/callback/google`. OAuth was not externally tested because provider credentials are absent.
+
+**JWT:** no separate `JWT_SECRET` is used. Better Auth's JWT plugin signs EdDSA tokens using keys stored in the MongoDB `jwks` collection; `BETTER_AUTH_URL` supplies the issuer/audience. The API verifies tokens via the Better Auth JWKS endpoint and checks the live session and role.
+
+**Email:** there is no SMTP integration or email-sending code yet. Email/password sign-in works, but email verification is disabled. No SMTP host, port, username, password, or sender variables are currently read or required; do not add email credentials until an email provider is implemented. Email verification has not been tested.
+
+**Payments and Gemini:** SSLCommerz/Stripe and Gemini are not implemented and have no environment variables in the codebase. They are not required now; add provider-specific secrets only with those integrations in a later phase.
+
+The root and API ignore rules exclude `.env` and `.env.*` while allowing `.env.example`; the web app also ignores local `.env*` files. The tracked environment examples contain no live credentials. A MongoDB URI was previously exposed in an API environment example: rotate that database credential. Removing it from the current file does not erase it from Git history; no shared history was rewritten.
