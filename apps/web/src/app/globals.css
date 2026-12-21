@@ -1748,3 +1748,108 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   .confirm-dialog__panel { padding: 22px; }
   .toast-region { right: 16px; bottom: 16px; }
 }
+
+/* ==========================================================================
+   CaterPro design system v2
+   Tokens, type scale, surfaces, controls and layout refinements. Extend this
+   block instead of adding another design-system section.
+   ========================================================================== */
+
+:root {
+  --forest: #183f32;
+  --forest-deep: #102b23;
+  --forest-soft: #24583f;
+  --cream: #f7f5ef;
+  --paper: #fffefa;
+  --ink: #1d2822;
+  --muted: #57635b;
+  --gold: #d98a2b;
+  --gold-ink: #7a5a26;
+  --line: #e3e0d5;
+  --radius-card: 18px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(16, 43, 35, .05), 0 8px 20px rgba(16, 43, 35, .05);
+  --shadow-md: 0 18px 40px rgba(16, 43, 35, .11);
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { font-size: 16px; line-height: 1.6; }
+h1, h2, h3, h4 { text-wrap: balance; }
+p, li { text-wrap: pretty; }
+
+/* Body copy settles at 14-16px everywhere. */
+.hero__content > p,
+.why-intro > p,
+.partner-cta > p,
+.section-heading--center > p,
+.page-intro p,
+.detail-description,
+.package-card__content > p,
+.step-card p,
+.reason-card p,
+.menu-item p,
+.notice,
+.auth-card__intro,
+.booking-form-intro,
+.not-found p,
+.public-info-section__heading p,
+.public-principles p,
+.public-contact-cards p,
+.public-contact-note,
+.contact-details > p,
+.contact-form-card > p,
+.detail-extra__card p,
+.site-footer__inner > div:first-child > p,
+.ai-assistant__message > p,
+.ai-assistant__empty > p,
+.dashboard-empty,
+.management-help,
+.profile-card > p,
+.issue-review__note { font-size: 14px; }
+
+/* Gold used for text switches to the darker ink for AA contrast on cream. */
+.eyebrow,
+.menu-item > span,
+.ai-assistant__package-category,
+.manager-card__business,
+.section-heading--center h2 em { color: var(--gold-ink); }
+
+/* Quiet greys were too light on cream and paper. */
+.panel-breadcrumb,
+.panel-navigation__group h2,
+.panel-account-menu__identity small,
+.panel-account-menu__content > span,
+.notification-item > a time,
+.admin-overview-header p,
+.admin-overview-stat p,
+.admin-overview-footnote,
+.admin-overview-filter__selected,
+.dashboard-chart__labels,
+.dashboard-upcoming > a,
+.dashboard-upcoming small,
+.management-muted,
+.package-form__section-help,
+.package-form__empty,
+.auth-divider { color: var(--muted); }
+
+:focus-visible { outline: 3px solid #8a5f1f; outline-offset: 3px; }
+.hero :focus-visible,
+.site-footer :focus-visible,
+.why-section :focus-visible,
+.partner-cta :focus-visible { outline-color: #f2cd8d; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+  .button:hover,
+  .package-card:hover,
+  .category-tile:hover .category-tile__image,
+  .booking-list-card:hover,
+  .payment-list-card:hover { transform: none; }
+}
