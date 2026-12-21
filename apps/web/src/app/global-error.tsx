@@ -27,8 +27,8 @@ export default function GlobalError({
           placeItems: "center",
           padding: "32px",
           background: "#f7f5ef",
-          color: "#1f2a24",
-          fontFamily: "system-ui, sans-serif",
+          color: "#1d2822",
+          fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
           textAlign: "center",
         }}
       >
@@ -36,11 +36,11 @@ export default function GlobalError({
           <p
             style={{
               margin: 0,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: 700,
-              letterSpacing: "1.4px",
+              letterSpacing: "1.5px",
               textTransform: "uppercase",
-              color: "#9c7946",
+              color: "#7a5a26",
             }}
           >
             A small pause
@@ -48,30 +48,30 @@ export default function GlobalError({
           <h1
             style={{
               margin: "12px 0",
-              fontFamily: "Georgia, serif",
+              fontFamily: "Fraunces, Georgia, serif",
               fontWeight: 400,
-              fontSize: "clamp(32px, 6vw, 48px)",
+              fontSize: "clamp(34px, 6vw, 48px)",
               lineHeight: 1.05,
               color: "#183f32",
             }}
           >
             That didn’t go as planned.
           </h1>
-          <p style={{ margin: "0 0 22px", fontSize: 14, lineHeight: 1.7, color: "#5c665f" }}>
+          <p style={{ margin: "0 0 24px", fontSize: 15, lineHeight: 1.7, color: "#57635b" }}>
             An unexpected error interrupted this page. Try again, or return to
             the CaterPro homepage.
           </p>
-          <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
             <button
               onClick={reset}
               style={{
-                minHeight: 44,
-                padding: "0 20px",
+                minHeight: 46,
+                padding: "0 22px",
                 border: "1px solid #183f32",
-                borderRadius: 3,
+                borderRadius: 999,
                 background: "#183f32",
                 color: "white",
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: 600,
                 cursor: "pointer",
               }}
@@ -84,12 +84,12 @@ export default function GlobalError({
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                minHeight: 44,
-                padding: "0 20px",
+                minHeight: 46,
+                padding: "0 22px",
                 border: "1px solid #183f32",
-                borderRadius: 3,
+                borderRadius: 999,
                 color: "#183f32",
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: 600,
                 textDecoration: "none",
               }}
