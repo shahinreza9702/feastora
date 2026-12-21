@@ -347,7 +347,7 @@ export function PackageManagement({ role }: { role: "MANAGER" | "ADMIN" }) {
                   role={photo ? "img" : undefined}
                   style={photo}
                 >
-                  {!photo ? <span aria-hidden="true">CaterPro</span> : null}
+                  {!photo ? <span aria-hidden="true">Feastora</span> : null}
                 </div>
                 <div className="package-management-card__body">
                   <div className="package-management-card__title">

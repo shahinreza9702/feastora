@@ -120,7 +120,7 @@ function statusLabel(status: string): string {
 function exportCsv(data: DashboardOverviewData, rangeLabel: string): void {
   const stats = data.stats;
   const lines: string[][] = [
-    ["CaterPro Platform Overview"],
+    ["Feastora Platform Overview"],
     ["Selected date range (UTC)", rangeLabel],
     [],
     ["Platform summary", "Value"],
@@ -177,7 +177,7 @@ function exportCsv(data: DashboardOverviewData, rangeLabel: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `caterpro-platform-overview-${rangeLabel.replaceAll(" ", "-")}.csv`;
+  link.download = `feastora-platform-overview-${rangeLabel.replaceAll(" ", "-")}.csv`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
@@ -335,7 +335,7 @@ export function AdminOverviewDashboard() {
           <h1>Platform overview</h1>
           <p>
             Monitor customers, managers, packages, bookings, and verified
-            revenue across CaterPro.
+            revenue across Feastora.
           </p>
         </div>
         <div className="admin-overview-header__actions">

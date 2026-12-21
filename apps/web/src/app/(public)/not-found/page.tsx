@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, UtensilsCrossed } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Page not found | CaterPro",
+  title: "Page not found | Feastora",
   robots: { index: false, follow: false },
 };
 

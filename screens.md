@@ -1,6 +1,6 @@
-# CaterPro — AI Build Prompt (Full-Stack Monorepo)
+# Feastora — AI Build Prompt (Full-Stack Monorepo)
 
-> **Instructions for the AI agent:** You are tasked with building **CaterPro**, a complete, production-ready catering service management platform. Build it inside a monorepo with `apps/web` (Next.js App Router frontend) and `apps/api` (Express + MongoDB backend). Follow every requirement below precisely. Do not skip anything marked **MANDATORY**. Deliver working, deployed-quality code with a unique professional design, secure authentication, role-based authorization, backend-verified payments, MongoDB aggregation analytics, and a Gemini-powered AI assistant.
+> **Instructions for the AI agent:** You are tasked with building **Feastora**, a complete, production-ready catering service management platform. Build it inside a monorepo with `apps/web` (Next.js App Router frontend) and `apps/api` (Express + MongoDB backend). Follow every requirement below precisely. Do not skip anything marked **MANDATORY**. Deliver working, deployed-quality code with a unique professional design, secure authentication, role-based authorization, backend-verified payments, MongoDB aggregation analytics, and a Gemini-powered AI assistant.
 
 ---
 
@@ -8,7 +8,7 @@
 
 - **Monorepo layout (mandatory):**
   ```
-  caterpro/
+  feastora/
     apps/
       web/    # Next.js (App Router) + TypeScript + Tailwind + ShadCN/HeroUI + Motion
       api/    # Express.js + MongoDB (Mongoose) + BetterAuth + JWT
@@ -24,7 +24,7 @@
 - **Environment variables mandatory.** No secrets in source. `.env.example` committed for both apps; production uses real env vars.
 - **Git history mandatory:** at least **20 meaningful commits** in `apps/web` and **12 meaningful commits** in `apps/api`, each with a descriptive message. Commit in logical increments (scaffold → auth → layout → features → polish → fix).
 - **Production readiness:** no CORS errors, no 404/504 errors, SPA/Next route refresh must work, authenticated users must NOT be bounced to login on refresh, payment must work in deployed environment, health-check endpoint present.
-- **README.md** at repo root containing: project name **CaterPro**, purpose, live URL, key features, and npm packages used (both apps), plus setup/env/deployment instructions.
+- **README.md** at repo root containing: project name **Feastora**, purpose, live URL, key features, and npm packages used (both apps), plus setup/env/deployment instructions.
 
 ---
 
@@ -122,7 +122,7 @@ REST endpoints under `/api`. Use controllers/services/routes structure. Validate
 ## 5. Layout & Global Components (apps/web)
 
 ### Navbar
-- CaterPro **logo + name** (consistent style with headings).
+- Feastora **logo + name** (consistent style with headings).
 - Links: **Home, Catering Services, About Us, Contact**.
 - Unauthenticated: **Login** and **Register** buttons.
 - Authenticated: profile image + dropdown (Dashboard, Profile, Logout) and a **Dashboard** link.
@@ -183,9 +183,9 @@ Private pages: authenticated users with the correct role only.
 
 - **Hero**: attractive catering/event banner, meaningful heading + description, primary CTA **Explore Catering Services**, secondary CTA **Become a Catering Partner**, appealing image layout.
 - **Featured Catering Packages (dynamic)**: fetched from backend. Card = image, name, short description, price/person, min guests, category, View Details. Show **loading state**, **empty state**, and "View All Packages" button.
-- **How CaterPro Works**: 3–4 steps (Explore → Submit requirements → Confirm quotation → Enjoy the event) with icons/illustrations/animations.
+- **How Feastora Works**: 3–4 steps (Explore → Submit requirements → Confirm quotation → Enjoy the event) with icons/illustrations/animations.
 - **Popular Categories**: Wedding, Corporate, Birthday Party, Outdoor Event, Family Gathering — consistent cards (dynamic if available).
-- **Why Choose CaterPro**: Verified Partners, Flexible Packages, Transparent Pricing, Easy Booking Management, Secure Online Payments.
+- **Why Choose Feastora**: Verified Partners, Flexible Packages, Transparent Pricing, Easy Booking Management, Secure Online Payments.
 - **Testimonials**: dynamic from reviews if available (graceful empty state).
 - **CTA section** encouraging businesses to join.
 - Motion animations, smooth scroll, consistent hover effects.
@@ -295,4 +295,4 @@ Implement backend aggregation pipelines (not frontend math) for:
 ---
 
 ### Final directive
-Build the entire CaterPro platform exactly as specified. Prioritize security (server-side amount calculation, JWT+RBAC, verified payments, hidden keys), a unique professional UI, and flawless production behavior. Use descriptive commits and provide all required submission details in the README.
+Build the entire Feastora platform exactly as specified. Prioritize security (server-side amount calculation, JWT+RBAC, verified payments, hidden keys), a unique professional UI, and flawless production behavior. Use descriptive commits and provide all required submission details in the README.

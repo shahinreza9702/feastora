@@ -60,7 +60,7 @@ async function createAuth() {
     const cookieDomain = process.env.AUTH_COOKIE_DOMAIN?.trim();
 
     const auth = betterAuth({
-      appName: "CaterPro",
+      appName: "Feastora",
       baseURL,
       basePath: "/api/auth",
       secret,

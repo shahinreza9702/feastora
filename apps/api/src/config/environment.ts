@@ -23,6 +23,72 @@ function isLoopbackHostname(hostname: string): boolean {
   );
 }
 
+type TlsCheckResult =
+  | { tlsEnabled: true }
+  | { tlsEnabled: false }
+  | { error: string };
+
+function isMongoUriTlsEnabled(uri: string): TlsCheckResult {
+  const trimmed = uri.trim();
+  if (!trimmed) {
+    return { error: "MONGODB_URI is required" };
+  }
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { error: "Invalid MongoDB connection string" };
+  }
+
+  const scheme = url.protocol.toLowerCase();
+  const isSRV = scheme === "mongodb+srv:";
+  const isStandard = scheme === "mongodb:";
+  if (!isSRV && !isStandard) {
+    return { error: "Invalid MongoDB connection string scheme" };
+  }
+
+  if (!url.hostname) {
+    return { error: "MongoDB connection string requires a host" };
+  }
+
+  const tlsValues: string[] = [];
+  for (const key of url.searchParams.keys()) {
+    const lowerKey = key.toLowerCase();
+    if (lowerKey === "tls" || lowerKey === "ssl") {
+      const value = url.searchParams.get(key);
+      if (value !== null) {
+        tlsValues.push(value);
+      }
+    }
+  }
+
+  if (tlsValues.length === 0) {
+    return { tlsEnabled: isSRV };
+  }
+
+  const booleans: boolean[] = [];
+  for (const value of tlsValues) {
+    const lower = value.toLowerCase();
+    if (lower === "true") {
+      booleans.push(true);
+    } else if (lower === "false") {
+      booleans.push(false);
+    } else {
+      return { error: 'tls/ssl must be "true" or "false"' };
+    }
+  }
+
+  const unique = new Set(booleans);
+  if (unique.size !== 1) {
+    return { error: 'All values of tls/ssl must be the same' };
+  }
+
+  return { tlsEnabled: booleans[0]! };
+}
+
+export { isMongoUriTlsEnabled };
+
 export function isSecureProductionOrigin(value: string): boolean {
   try {
     const url = new URL(value);
@@ -52,6 +118,15 @@ export function validateApiEnvironment(): void {
   if (process.env.NODE_ENV === "production") {
     if (!authURL) errors.push("BETTER_AUTH_URL is required in production");
     if (!webOrigin) errors.push("WEB_ORIGIN is required in production");
+
+    if (mongoURI) {
+      const tlsCheck = isMongoUriTlsEnabled(mongoURI);
+      if ("error" in tlsCheck) {
+        errors.push(`MONGODB_URI: ${tlsCheck.error}`);
+      } else if (!tlsCheck.tlsEnabled) {
+        errors.push("MONGODB_URI must use TLS in production");
+      }
+    }
   }
 
   if (authURL) {

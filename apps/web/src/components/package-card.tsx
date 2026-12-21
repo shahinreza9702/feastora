@@ -14,7 +14,7 @@ export function PackageCard({ item }: { item: CateringPackage }) {
         aria-label={image ? item.name : undefined}
         style={image}
       >
-        {!image && <span className="package-card__placeholder">CaterPro selection</span>}
+        {!image && <span className="package-card__placeholder">Feastora selection</span>}
         <span className="package-card__category">{item.categoryId?.name ?? "Catering"}</span>
       </div>
       <div className="package-card__content">

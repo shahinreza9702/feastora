@@ -34,7 +34,7 @@ export function NewsletterForm() {
 
   return (
     <form className="newsletter" onSubmit={subscribe}>
-      <label htmlFor="newsletter-email">CaterPro notes, menus, and planning ideas</label>
+      <label htmlFor="newsletter-email">Feastora notes, menus, and planning ideas</label>
       <div className="newsletter__row">
         <input
           autoComplete="email"

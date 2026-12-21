@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import { ContactForm } from "@/components/contact-form";
 
 export const metadata: Metadata = {
-  title: "Contact CaterPro",
+  title: "Contact Feastora",
   description:
-    "Contact the CaterPro team about catering packages, bookings, or becoming a catering partner.",
+    "Contact the Feastora team about catering packages, bookings, or becoming a catering partner.",
   alternates: { canonical: "/contact" },
 };
 
@@ -28,7 +28,7 @@ export default async function ContactPage({
             <em>next gathering.</em>
           </h1>
           <p>
-            Questions about a menu, a booking, or joining CaterPro as a catering
+            Questions about a menu, a booking, or joining Feastora as a catering
             partner? Send us a message and our team will follow up.
           </p>
         </div>
@@ -40,14 +40,14 @@ export default async function ContactPage({
             <h2>We’re here to help.</h2>
             <p>
               Booking-specific updates, event progress, and payment history are
-              always available in your CaterPro dashboard.
+              always available in your Feastora dashboard.
             </p>
             <ul className="contact-details__list">
               <li>
                 <Mail aria-hidden="true" size={18} />
                 <span>
                   <strong>Email</strong>
-                  <a href="mailto:hello@caterpro.com">hello@caterpro.com</a>
+                  <a href="mailto:hello@feastora.com">hello@feastora.com</a>
                 </span>
               </li>
               <li>

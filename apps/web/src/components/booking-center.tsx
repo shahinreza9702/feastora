@@ -696,7 +696,7 @@ export function BookingCenter({
                     <p className="booking-center__hint">
                       Amount due: {formatPrice(booking.totalAmount)}. Billing
                       details are sent to SSLCommerz for this checkout and are
-                      not stored in CaterPro.
+                      not stored in Feastora.
                     </p>
                     <form onSubmit={(event) => void startPayment(event)}>
                       <label className="booking-field">

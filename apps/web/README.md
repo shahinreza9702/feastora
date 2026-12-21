@@ -1,6 +1,6 @@
-# CaterPro Web
+# Feastora Web
 
-The public-facing CaterPro application is built with Next.js App Router, React, TypeScript, Tailwind CSS, and Lucide.
+The public-facing Feastora application is built with Next.js App Router, React, TypeScript, Tailwind CSS, and Lucide.
 
 Run commands from the repository root:
 

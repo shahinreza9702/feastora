@@ -112,7 +112,7 @@ export default function Home() {
           <h2>
             Gathering well is <em>easy.</em>
           </h2>
-          <p>From the first menu to the last plate, CaterPro keeps your event moving.</p>
+          <p>From the first menu to the last plate, Feastora keeps your event moving.</p>
         </div>
         <Reveal className="steps-grid">
           {steps.map(({ icon: Icon, title, text }, index) => (
@@ -131,7 +131,7 @@ export default function Home() {
       <section className="why-section">
         <div className="why-section__inner">
           <div className="why-intro">
-            <span className="eyebrow">The CaterPro difference</span>
+            <span className="eyebrow">The Feastora difference</span>
             <h2>
               More time for
               <br />
@@ -166,7 +166,7 @@ export default function Home() {
             its <em>people.</em>
           </h2>
           <p>
-            Join CaterPro as a catering partner, publish your menus, and manage
+            Join Feastora as a catering partner, publish your menus, and manage
             booking requests, event progress, and payments from one workspace.
           </p>
           <Link className="button" href="/contact?subject=PARTNER">

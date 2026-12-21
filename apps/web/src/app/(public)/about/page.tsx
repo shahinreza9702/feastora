@@ -4,8 +4,8 @@ import type { Metadata } from "next";
 import { Reveal } from "@/components/reveal";
 
 export const metadata: Metadata = {
-  title: "About CaterPro",
-  description: "Learn how CaterPro makes catering menus and event planning clearer.",
+  title: "About Feastora",
+  description: "Learn how Feastora makes catering menus and event planning clearer.",
   alternates: { canonical: "/about" },
 };
 
@@ -20,7 +20,7 @@ const principles = [
     icon: HeartHandshake,
     title: "People first",
     description:
-      "CaterPro connects customers with the catering teams responsible for their selected packages.",
+      "Feastora connects customers with the catering teams responsible for their selected packages.",
   },
   {
     icon: ShieldCheck,
@@ -35,10 +35,10 @@ export default function AboutPage() {
     <main className="public-info-page">
       <section className="page-intro">
         <div className="page-intro__inner">
-          <span className="eyebrow">About CaterPro</span>
+          <span className="eyebrow">About Feastora</span>
           <h1>Good food brings<br /><em>people together.</em></h1>
           <p>
-            CaterPro makes it easier to discover catering menus, compare
+            Feastora makes it easier to discover catering menus, compare
             practical details, and organize the food around your gathering.
           </p>
         </div>

@@ -123,7 +123,7 @@ export function ContactForm({ initialSubject }: { initialSubject?: string }) {
       <h2>How can we help?</h2>
       <p>
         Tell us about your event, a package question, or a partnership idea.
-        Messages are validated and saved by the CaterPro API.
+        Messages are validated and saved by the Feastora API.
       </p>
       <form className="contact-form" onSubmit={(event) => void submit(event)}>
         <div className="contact-form__row">

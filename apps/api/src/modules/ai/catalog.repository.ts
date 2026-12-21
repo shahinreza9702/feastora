@@ -56,7 +56,7 @@ const ignoredSearchTerms = new Set([
   "which",
   "with",
   "current",
-  "caterpro",
+  "feastora",
   "available",
   "per",
   "of",

@@ -17,13 +17,13 @@ export async function generateMetadata({
   const item = await getPackage(id);
   if (!item) {
     return {
-      title: "Package not found | CaterPro",
+      title: "Package not found | Feastora",
       robots: { index: false, follow: false },
     };
   }
 
   const canonicalId = item.slug || item._id;
-  const title = `${item.name} | CaterPro`;
+  const title = `${item.name} | Feastora`;
   const description = item.description.slice(0, 160);
   const image = item.image && imageBackground(item.image) ? item.image : undefined;
 
@@ -69,7 +69,7 @@ export default async function PackageDetailPage({
             aria-label={mainImage ? item.name : undefined}
             style={mainImage}
           >
-            {!mainImage && <span>CaterPro selection</span>}
+            {!mainImage && <span>Feastora selection</span>}
           </div>
           <div className="detail-copy">
             <span className="eyebrow">{item.categoryId?.name ?? "Catering package"}</span>

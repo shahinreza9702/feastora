@@ -396,7 +396,7 @@ export function PaymentCenter({
                   <input
                     maxLength={100}
                     onChange={(event) => setSearchInput(event.target.value)}
-                    placeholder="CaterPro or gateway ID"
+                    placeholder="Feastora or gateway ID"
                     value={searchInput}
                   />
                 </span>

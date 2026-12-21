@@ -1,8 +1,8 @@
 {
-  "name": "caterpro",
+  "name": "feastora",
   "version": "1.0.0",
   "private": true,
-  "description": "CaterPro catering service platform monorepo",
+  "description": "Feastora catering service platform monorepo",
   "scripts": {
     "dev:api": "npm run dev --prefix apps/api",
     "dev:web": "npm run dev --prefix apps/web",

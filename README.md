@@ -1,6 +1,6 @@
-# CaterPro
+# Feastora
 
-CaterPro is a full-stack catering discovery and service-management platform built as a monorepo:
+Feastora is a full-stack catering discovery and service-management platform built as a monorepo:
 
 - `apps/web` — Next.js App Router frontend for customers, catering managers, and administrators
 - `apps/api` — Express.js + MongoDB REST API with Better Auth, JWT verification, SSLCommerz payments, and an optional Gemini-powered customer assistant
@@ -14,14 +14,14 @@ These values must be filled in by the person who deploys the project. They are n
 | Live site URL | `https://your-production-domain.example` (replace after deployment) |
 | Admin email | `admin@your-production-domain.example` (replace with the deployed admin account) |
 | Admin password | Not stored in this repository; set or deliver through a secure channel |
-| GitHub repo (server) | `https://github.com/your-account/caterpro-server` (replace) |
-| GitHub repo (client) | `https://github.com/your-account/caterpro-client` (replace) |
+| GitHub repo (server) | `https://github.com/your-account/feastora-server` (replace) |
+| GitHub repo (client) | `https://github.com/your-account/feastora-client` (replace) |
 
 > Never commit real credentials, `.env` files, or admin passwords.
 
 ## Key features
 
-- Responsive public landing page with hero, featured packages (live API data with skeleton/empty/error states), "How CaterPro Works", popular category showcase (with fallback categories), "Why Choose CaterPro", customer reviews/testimonials with graceful empty state, partner CTA, newsletter preview, and footer with quick links, contact details, and inline social icons including the current X logo.
+- Responsive public landing page with hero, featured packages (live API data with skeleton/empty/error states), "How Feastora Works", popular category showcase (with fallback categories), "Why Choose Feastora", customer reviews/testimonials with graceful empty state, partner CTA, newsletter preview, and footer with quick links, contact details, and inline social icons including the current X logo.
 - Motion animations (`motion/react`) through a reusable `Reveal` component that respects reduced-motion preferences.
 - Public catalog at `/packages` with backend-driven search, category filter, min/max price range, price sorting, pagination, total count, active filter summary, and a Clear Filters control.
 - Package detail page at `/packages/[id]` with image gallery, category, per-person price, minimum guests, full embedded menu list (dish images optional), additional info, assigned catering manager/business card, and "Book This Package" flow.
@@ -207,7 +207,7 @@ npm run build:web
 
 Notes:
 
-- The production web build requires `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_APP_URL` to be HTTPS and non-loopback. For local build verification, use example HTTPS values (for example `https://api.caterpro.example/api` and `https://caterpro.example`) without committing them.
+- The production web build requires `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_APP_URL` to be HTTPS and non-loopback. For local build verification, use example HTTPS values (for example `https://api.feastora.example/api` and `https://feastora.example`) without committing them.
 - API tests mock external providers (SSLCommerz, Gemini, ImgBB) and do not require a live database, except the Better Auth integration test, which runs only when `AUTH_TEST_MONGODB_URI` points to an isolated `_test` database.
 
 ## API overview
@@ -278,7 +278,7 @@ Payments are optional and use server-side SSLCommerz hosted checkout. To enable 
 
 Set `SSLCOMMERZ_IS_SANDBOX=true` with sandbox merchant credentials for development. For live transactions, set it to `false` and use HTTPS for both `BETTER_AUTH_URL` and `WEB_ORIGIN`. The API constructs the success, failure, cancellation, and IPN callback URLs from `BETTER_AUTH_URL`; the web return link uses the first origin in `WEB_ORIGIN`. The API must be publicly reachable by SSLCommerz for callbacks. Configure the merchant account and review the current [SSLCommerz integration documentation](https://developer.sslcommerz.com/doc/v4/) and provider-maintained [PHP integration examples](https://github.com/sslcommerz/SSLCommerz-PHP).
 
-Customers can pay only after a booking is `COMPLETED`. The API takes the amount, customer identity, booking ownership, currency, and transaction ID from database records; client-supplied financial or status fields are rejected. The supported amount range is BDT 10.00–500,000.00. Billing address, city, postcode, and country are collected at checkout because they are not part of the booking form; they are sent to SSLCommerz for that checkout and are not saved by CaterPro. CaterPro never collects or stores card details.
+Customers can pay only after a booking is `COMPLETED`. The API takes the amount, customer identity, booking ownership, currency, and transaction ID from database records; client-supplied financial or status fields are rejected. The supported amount range is BDT 10.00–500,000.00. Billing address, city, postcode, and country are collected at checkout because they are not part of the booking form; they are sent to SSLCommerz for that checkout and are not saved by Feastora. Feastora never collects or stores card details.
 
 Every success or IPN success callback is checked against SSLCommerz's server-side transaction validation API, with exact transaction ID, amount, and currency comparisons before the booking becomes paid. A callback redirect alone is never treated as proof of payment. Failure and cancellation callbacks change transaction state only when the provider signature is present and valid; unsigned failure callbacks remain pending rather than changing the booking. Duplicate callbacks are idempotent. Payment initiation and settlement update payment and booking records in MongoDB transactions, so use a replica set or `mongos`; standalone MongoDB deployments receive a clear payment-service error while other application features remain available.
 

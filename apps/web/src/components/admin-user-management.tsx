@@ -102,7 +102,7 @@ const scopeCopy: Record<
     eyebrow: "Administrator workspace",
     heading: "User management",
     description:
-      "Review all CaterPro accounts, change roles, and manage account access.",
+      "Review all Feastora accounts, change roles, and manage account access.",
     empty: "No user accounts match these filters.",
   },
   MANAGER: {

@@ -131,7 +131,7 @@ function getReply(
       }
       return guestCount
         ? `Here are catalog options for ${guestCount} guests: ${packages.map((item) => item.name).join(", ")}. Estimates use each listed price per person and are not a booking quote. The catalog does not show availability for a specific event date.`
-        : `Here are relevant options from the current CaterPro catalog: ${packages.map((item) => item.name).join(", ")}.`;
+        : `Here are relevant options from the current Feastora catalog: ${packages.map((item) => item.name).join(", ")}.`;
     case "comparison":
       return packages.length > 0
         ? `Here is a comparison of ${packages.map((item) => item.name).join(", ")} using details currently listed in the catalog.`
@@ -141,17 +141,17 @@ function getReply(
         ? `Here are the details currently listed for ${packages.map((item) => item.name).join(", ")}. Anything not shown in the catalog is not available for me to confirm.`
         : "I couldn't identify that package in the active catalog, so I can't confirm its menu or features.";
     case "clarification":
-      return "Which CaterPro package would you like me to describe? You can name it or open a package from the catalog.";
+      return "Which Feastora package would you like me to describe? You can name it or open a package from the catalog.";
     case "booking_process":
       return "To request catering, open a package and submit your event details. The manager assigned to that package reviews the request; it is confirmed only after the manager accepts it. This assistant cannot create or confirm bookings.";
     case "payment_rules":
-      return "Payment can be initiated after a booking is marked COMPLETED. Checkout uses SSLCommerz, and CaterPro records payment only after server-side provider verification. This assistant cannot start or confirm a payment.";
+      return "Payment can be initiated after a booking is marked COMPLETED. Checkout uses SSLCommerz, and Feastora records payment only after server-side provider verification. This assistant cannot start or confirm a payment.";
     case "private_data":
-      return "I can't access personal booking or payment records. Sign in and check the relevant section of your CaterPro dashboard for their current status.";
+      return "I can't access personal booking or payment records. Sign in and check the relevant section of your Feastora dashboard for their current status.";
     case "out_of_scope":
-      return "I can help with CaterPro packages, menus, guest-count estimates, booking steps, and payment rules.";
+      return "I can help with Feastora packages, menus, guest-count estimates, booking steps, and payment rules.";
     case "general":
-      return "Ask me to recommend or compare packages, check a listed menu, estimate a package total for your guest count, or explain CaterPro's booking and payment steps.";
+      return "Ask me to recommend or compare packages, check a listed menu, estimate a package total for your guest count, or explain Feastora's booking and payment steps.";
   }
 }
 

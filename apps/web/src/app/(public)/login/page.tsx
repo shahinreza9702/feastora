@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { AuthForm } from "@/components/auth-form";
 
 export const metadata: Metadata = {
-  title: "Sign in | CaterPro",
-  description: "Sign in to your CaterPro account.",
+  title: "Sign in | Feastora",
+  description: "Sign in to your Feastora account.",
   robots: { index: false, follow: false },
 };
 

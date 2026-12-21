@@ -10,17 +10,17 @@ import {
 test("production redirects never use localhost and prefer the configured origin", () => {
   const appOrigin = resolveAppOrigin({
     configuredAppURL: "http://localhost:3000",
-    currentOrigin: "https://caterpro.example",
+    currentOrigin: "https://feastora.example",
     isProduction: true,
   });
   const redirect = authRedirectContext("?returnTo=%2Fdashboard%2Fcustomer", {
-    configuredAppURL: "https://caterpro.example",
-    currentOrigin: "https://caterpro.example",
+    configuredAppURL: "https://feastora.example",
+    currentOrigin: "https://feastora.example",
     isProduction: true,
   });
 
-  assert.equal(appOrigin, "https://caterpro.example");
-  assert.equal(redirect.callbackURL, "https://caterpro.example/dashboard/customer");
+  assert.equal(appOrigin, "https://feastora.example");
+  assert.equal(redirect.callbackURL, "https://feastora.example/dashboard/customer");
   assert.throws(() =>
     resolveAppOrigin({
       configuredAppURL: "http://localhost:3000",
@@ -42,7 +42,7 @@ test("development uses the current local origin", () => {
 });
 
 test("valid internal return URLs are preserved and external URLs are rejected", () => {
-  const origin = "https://caterpro.example";
+    const origin = "https://feastora.example";
   assert.equal(
     resolveInternalReturnPath("/dashboard/customer/bookings?status=pending", origin),
     "/dashboard/customer/bookings?status=pending",
@@ -57,19 +57,19 @@ test("valid internal return URLs are preserved and external URLs are rejected", 
 
 test("successful authentication uses safe return paths or the role dashboard", () => {
   assert.equal(
-    authSuccessPath("CUSTOMER", undefined, "https://caterpro.example"),
+    authSuccessPath("CUSTOMER", undefined, "https://feastora.example"),
     "/dashboard/customer",
   );
   assert.equal(
-    authSuccessPath("MANAGER", undefined, "https://caterpro.example"),
+    authSuccessPath("MANAGER", undefined, "https://feastora.example"),
     "/dashboard/manager",
   );
   assert.equal(
-    authSuccessPath("ADMIN", undefined, "https://caterpro.example"),
+    authSuccessPath("ADMIN", undefined, "https://feastora.example"),
     "/dashboard/admin",
   );
   assert.equal(
-    authSuccessPath("CUSTOMER", "https://evil.example", "https://caterpro.example"),
+    authSuccessPath("CUSTOMER", "https://evil.example", "https://feastora.example"),
     "/dashboard/customer",
   );
 });

@@ -46,7 +46,7 @@ async function start(): Promise<void> {
     };
     const onListening = () => {
       server.off("error", onError);
-      console.log(`CaterPro API listening on port ${port}`);
+      console.log(`Feastora API listening on port ${port}`);
       resolve();
     };
     server.once("error", onError);
@@ -54,7 +54,7 @@ async function start(): Promise<void> {
     server.listen(port);
   });
   server.on("error", (error: Error) => {
-    console.error("CaterPro API server error", { name: error.name });
+    console.error("Feastora API server error", { name: error.name });
     process.exitCode = 1;
     void shutdown("server error");
   });
@@ -95,7 +95,7 @@ start().catch(async (error: unknown) => {
       : error instanceof Error
         ? `${error.name}; check the configured environment and service connectivity`
         : "unknown error";
-  console.error(`Unable to start CaterPro API: ${safeReason}`);
+  console.error(`Unable to start Feastora API: ${safeReason}`);
   process.exitCode = 1;
   await closeDatabases();
 });

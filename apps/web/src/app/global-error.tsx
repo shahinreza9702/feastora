@@ -59,7 +59,7 @@ export default function GlobalError({
           </h1>
           <p style={{ margin: "0 0 24px", fontSize: 15, lineHeight: 1.7, color: "#57635b" }}>
             An unexpected error interrupted this page. Try again, or return to
-            the CaterPro homepage.
+            the Feastora homepage.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
             <button

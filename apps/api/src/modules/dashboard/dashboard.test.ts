@@ -162,7 +162,7 @@ test("admin user filters combine account status and search constraints", () => {
   const filter = buildAdminUserFilter({
     page: 1,
     pageSize: 20,
-    search: "caterpro",
+    search: "feastora",
     role: "MANAGER",
     status: "active",
   });

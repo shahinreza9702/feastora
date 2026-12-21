@@ -97,8 +97,8 @@ export function SiteFooter() {
         </div>
         <div className="site-footer__contact">
           <span className="eyebrow">Get in touch</span>
-          <a href="mailto:hello@caterpro.com">
-            <Mail aria-hidden="true" size={14} /> hello@caterpro.com
+          <a href="mailto:hello@feastora.com">
+            <Mail aria-hidden="true" size={14} /> hello@feastora.com
           </a>
           <a href="tel:+88025550142">
             <Phone aria-hidden="true" size={14} /> +880 2 555 0142
@@ -106,34 +106,34 @@ export function SiteFooter() {
           <span>
             <MapPin aria-hidden="true" size={14} /> Dhaka, Bangladesh
           </span>
-          <span className="site-footer__social" aria-label="CaterPro social media">
+          <span className="site-footer__social" aria-label="Feastora social media">
             <a
-              aria-label="CaterPro on X"
-              href="https://x.com/caterpro"
+              aria-label="Feastora on X"
+              href="https://x.com/feastora"
               rel="noopener noreferrer"
               target="_blank"
             >
               <XLogo />
             </a>
             <a
-              aria-label="CaterPro on Instagram"
-              href="https://instagram.com/caterpro"
+              aria-label="Feastora on Instagram"
+              href="https://instagram.com/feastora"
               rel="noopener noreferrer"
               target="_blank"
             >
               <InstagramLogo />
             </a>
             <a
-              aria-label="CaterPro on Facebook"
-              href="https://facebook.com/caterpro"
+              aria-label="Feastora on Facebook"
+              href="https://facebook.com/feastora"
               rel="noopener noreferrer"
               target="_blank"
             >
               <FacebookLogo />
             </a>
             <a
-              aria-label="CaterPro on LinkedIn"
-              href="https://linkedin.com/company/caterpro"
+              aria-label="Feastora on LinkedIn"
+              href="https://linkedin.com/company/feastora"
               rel="noopener noreferrer"
               target="_blank"
             >
@@ -142,7 +142,7 @@ export function SiteFooter() {
           </span>
         </div>
         <p className="copyright">
-          © {new Date().getFullYear()} CaterPro. All rights reserved. Made for
+          © {new Date().getFullYear()} Feastora. All rights reserved. Made for
           memorable gatherings.
         </p>
       </div>

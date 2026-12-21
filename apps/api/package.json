@@ -1,7 +1,7 @@
 {
   "name": "api",
   "version": "1.0.0",
-  "description": "CaterPro REST API",
+  "description": "Feastora REST API",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -12,7 +12,7 @@
     "auth:promote-admin": "tsx src/scripts/promote-admin.ts"
   },
   "keywords": [
-    "caterpro",
+    "feastora",
     "catering",
     "api"
   ],

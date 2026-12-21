@@ -146,7 +146,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       if (result.data?.user) {
         toast.success(
           mode === "register"
-            ? "Account created. Welcome to CaterPro."
+            ? "Account created. Welcome to Feastora."
             : "Signed in successfully.",
         );
         router.replace(
@@ -220,15 +220,15 @@ export function AuthForm({ mode }: AuthFormProps) {
     <main className="auth-page">
       <section aria-labelledby="auth-title" className="auth-card">
         <span className="eyebrow">
-          {mode === "register" ? "Join CaterPro" : "Welcome back"}
+          {mode === "register" ? "Join Feastora" : "Welcome back"}
         </span>
         <h1 id="auth-title">
-          {mode === "register" ? "Create your account" : "Sign in to CaterPro"}
+          {mode === "register" ? "Create your account" : "Sign in to Feastora"}
         </h1>
         <p className="auth-card__intro">
           {mode === "register"
             ? "Save your place at the table and keep your plans close."
-            : "Sign in to continue to your CaterPro account."}
+            : "Sign in to continue to your Feastora account."}
         </p>
 
         <GoogleSignIn
@@ -328,7 +328,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         </form>
 
         <p className="auth-switch">
-          {mode === "register" ? "Already have an account?" : "New to CaterPro?"}{" "}
+          {mode === "register" ? "Already have an account?" : "New to Feastora?"}{" "}
           <Link href={mode === "register" ? "/login" : "/register"}>
             {mode === "register" ? "Sign in" : "Create an account"}
           </Link>

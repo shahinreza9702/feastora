@@ -139,7 +139,7 @@ export function AssistantWidget() {
   }
 
   return (
-    <aside className="ai-assistant" aria-label="CaterPro AI assistant">
+    <aside className="ai-assistant" aria-label="Feastora AI assistant">
       {isOpen ? (
         <section
           aria-labelledby="ai-assistant-title"
@@ -151,7 +151,7 @@ export function AssistantWidget() {
                 <Bot aria-hidden="true" size={18} />
               </span>
               <div>
-                <h2 id="ai-assistant-title">CaterPro assistant</h2>
+                <h2 id="ai-assistant-title">Feastora assistant</h2>
                 <span>Package and event guidance</span>
               </div>
             </div>
@@ -181,7 +181,7 @@ export function AssistantWidget() {
               <div className="ai-assistant__empty">
                 <Sparkles aria-hidden="true" size={20} />
                 <p>
-                  Ask about real CaterPro packages, menus, guest-count
+                  Ask about real Feastora packages, menus, guest-count
                   estimates, booking, or payment.
                 </p>
                 {suggestedQuestions.map((question) => (
@@ -298,7 +298,7 @@ export function AssistantWidget() {
 
           <form className="ai-assistant__form" onSubmit={submitMessage}>
             <label className="sr-only" htmlFor="ai-assistant-input">
-              Ask CaterPro assistant
+              Ask Feastora assistant
             </label>
             <input
               autoComplete="off"
@@ -331,7 +331,7 @@ export function AssistantWidget() {
       ) : null}
       <button
         aria-expanded={isOpen}
-        aria-label={isOpen ? "Close CaterPro assistant" : "Open CaterPro assistant"}
+        aria-label={isOpen ? "Close Feastora assistant" : "Open Feastora assistant"}
         className="ai-assistant__trigger"
         onClick={() => setIsOpen((open) => !open)}
         type="button"
