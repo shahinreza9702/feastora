@@ -117,12 +117,12 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="site-header__inner">
-        <Link className="brand" href="/" aria-label="CaterPro home">
+        <Link className="brand" href="/" aria-label="Feastora home">
           <span className="brand__mark">
             <UtensilsCrossed size={19} />
           </span>
           <span>
-            Cater<span className="brand__accent">Pro</span>
+            Feast<span className="brand__accent">ora</span>
           </span>
         </Link>
         <nav className="site-nav" aria-label="Main navigation">

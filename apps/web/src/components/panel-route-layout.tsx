@@ -155,8 +155,8 @@ function PanelSidebar({
       className={`panel-sidebar${collapsed ? " panel-sidebar--collapsed" : ""}${mobileOpen ? " panel-sidebar--mobile-open" : ""}`}
     >
       <Link className="panel-brand" href="/" onClick={onNavigate}>
-        <span className="panel-brand__mark">C</span>
-        <span className="panel-brand__name">CaterPro</span>
+        <span className="panel-brand__mark">F</span>
+        <span className="panel-brand__name">Feastora</span>
       </Link>
       <nav aria-label={`${roleLabels[role]} navigation`} className="panel-navigation">
         {groups.map((group) => (
@@ -353,7 +353,7 @@ export function PanelRouteLayout({ children }: { children: ReactNode }) {
 
   if (status === "error") return <AuthSessionRecovery onRetry={retry} />;
   if (status !== "authenticated" || !session) {
-    return <AuthSessionLoading message="Checking your CaterPro account..." />;
+    return <AuthSessionLoading message="Checking your Feastora account..." />;
   }
   if (role !== "ADMIN" && role !== "MANAGER" && role !== "CUSTOMER") {
     return <AuthSessionLoading message="This account does not have panel access." />;
