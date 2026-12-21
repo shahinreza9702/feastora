@@ -1981,7 +1981,7 @@ textarea { font-size: 16px; }
 .package-card__meta { margin-top: auto; }
 .package-card .text-link { margin-top: 17px; }
 
-.menu-grid { align-items: stretch; }
+.menu-grid { align-items: stretch; grid-auto-rows: 1fr; }
 .menu-item {
   height: 100%;
   display: flex;
