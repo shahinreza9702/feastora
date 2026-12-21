@@ -9,14 +9,18 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { dashboardPathForRole } from "@/lib/auth-client";
 import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
+import { useToast } from "@/components/toast-provider";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { useAuthSession } from "@/lib/use-auth-session";
-import { formatBookingDate } from "@/lib/bookings";
+import {
+  bookingStatusLabels,
+  formatBookingDate,
+  type BookingStatus,
+} from "@/lib/bookings";
 import { formatPrice } from "@/lib/packages";
 import {
   paymentApiJson,
@@ -34,6 +38,14 @@ const paymentStatuses: PaymentStatus[] = [
   "CANCELLED",
 ];
 
+const bookingPaymentStatusLabels: Record<string, string> = {
+  UNPAID: "Unpaid",
+  PENDING: "Pending",
+  PAID: "Paid",
+  FAILED: "Failed",
+  REFUNDED: "Refunded",
+};
+
 type PaymentViewerRole = "CUSTOMER" | "MANAGER" | "ADMIN";
 
 function listEndpoint(role: PaymentViewerRole): string {
@@ -48,6 +60,7 @@ function detailEndpoint(role: PaymentViewerRole, id: string): string {
 }
 
 function dashboardPath(role: PaymentViewerRole): string {
+  if (role === "ADMIN") return "/dashboard/admin/transactions";
   return `/dashboard/${role.toLowerCase()}/payments`;
 }
 
@@ -71,6 +84,7 @@ export function PaymentCenter({
   paymentId?: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const { session, status, retry } = useAuthSession();
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [payment, setPayment] = useState<PaymentRecord | null>(null);
@@ -110,7 +124,7 @@ export function PaymentCenter({
       return;
     }
     if (session && session.user.role !== role) {
-      router.replace(dashboardPathForRole(session.user.role));
+      router.replace("/unauthorized");
     }
   }, [role, router, session, status]);
 
@@ -187,6 +201,11 @@ export function PaymentCenter({
     setSearch(searchInput.trim());
   }
 
+  function refreshPaymentStatus() {
+    toast.info("Checking the latest payment status…");
+    setRefreshKey((key) => key + 1);
+  }
+
   if (status === "error") return <AuthSessionRecovery onRetry={retry} />;
   if (status !== "authenticated" || !session || session.user.role !== role) {
     return <AuthSessionLoading message="Checking your access…" />;
@@ -197,7 +216,8 @@ export function PaymentCenter({
       <main className="booking-page">
         <div className="booking-page__inner">
           <Link className="back-link" href={dashboardPath(role)}>
-            <ArrowLeft aria-hidden="true" size={17} /> Back to payments
+            <ArrowLeft aria-hidden="true" size={17} />{" "}
+            {role === "ADMIN" ? "Back to transactions" : "Back to payments"}
           </Link>
           {isLoading ? (
             <p className="notice booking-center__notice" role="status">
@@ -212,7 +232,7 @@ export function PaymentCenter({
               <div className="booking-detail__heading">
                 <div>
                   <span className="eyebrow">{payment.transactionId}</span>
-                  <h1>Payment details</h1>
+                  <h1>{role === "ADMIN" ? "Transaction details" : "Payment details"}</h1>
                   <p>
                     {payment.booking?.bookingReference ?? "Booking unavailable"}
                     {payment.booking?.event.title
@@ -240,6 +260,7 @@ export function PaymentCenter({
                   <dl className="booking-facts">
                     <div><dt>Amount</dt><dd>{formatPrice(payment.amount)}</dd></div>
                     <div><dt>Currency</dt><dd>{payment.currency}</dd></div>
+                    <div><dt>Payment method</dt><dd>{payment.provider === "SSLCOMMERZ" ? "SSLCommerz" : payment.provider}</dd></div>
                     <div><dt>Transaction ID</dt><dd>{payment.transactionId}</dd></div>
                     <div><dt>Gateway reference</dt><dd>{payment.gatewayTransactionId || "Not provided"}</dd></div>
                     <div><dt>Gateway status</dt><dd>{payment.gatewayStatus || "Awaiting response"}</dd></div>
@@ -254,7 +275,24 @@ export function PaymentCenter({
                   <dl className="booking-facts">
                     <div><dt>Package</dt><dd>{payment.booking?.packageSnapshot.name ?? "Unavailable"}</dd></div>
                     <div><dt>Reference</dt><dd>{payment.booking?.bookingReference ?? "Unavailable"}</dd></div>
-                    <div><dt>Booking status</dt><dd>{payment.booking?.status ?? "Unavailable"}</dd></div>
+                    <div>
+                      <dt>Booking status</dt>
+                      <dd>
+                        {payment.booking?.status
+                          ? (bookingStatusLabels[payment.booking.status as BookingStatus] ??
+                            payment.booking.status)
+                          : "Unavailable"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Booking payment status</dt>
+                      <dd>
+                        {payment.booking?.paymentStatus
+                          ? (bookingPaymentStatusLabels[payment.booking.paymentStatus] ??
+                            payment.booking.paymentStatus)
+                          : "Unavailable"}
+                      </dd>
+                    </div>
                     {role === "ADMIN" ? (
                       <>
                         <div><dt>Customer</dt><dd>{payment.customer?.name ?? "Unavailable"}</dd></div>
@@ -288,7 +326,7 @@ export function PaymentCenter({
                   <button
                     className="button"
                     disabled={isLoading}
-                    onClick={() => setRefreshKey((key) => key + 1)}
+                    onClick={refreshPaymentStatus}
                     type="button"
                   >
                     <RefreshCw aria-hidden="true" size={16} />
@@ -327,13 +365,26 @@ export function PaymentCenter({
           <div>
             <span className="eyebrow">
               {role === "ADMIN"
-                ? "administrator workspace"
+                ? "Administrator workspace"
                 : role === "MANAGER"
-                  ? "manager workspace"
-                  : "customer workspace"}
+                  ? "Manager workspace"
+                  : "Customer workspace"}
             </span>
             <h1>{title}</h1>
+            {role === "ADMIN" ? (
+              <p>
+                Search by transaction reference and filter by status or date to
+                review customer and manager payment records. Successful
+                transactions are server-verified; pending, failed, and
+                cancelled attempts remain visible for auditing.
+              </p>
+            ) : null}
           </div>
+          {role === "ADMIN" ? (
+            <a className="button button--quiet button--small" href="#payments-overview-summary-title">
+              Revenue summary
+            </a>
+          ) : null}
         </div>
         <div className="booking-filters">
           <form onSubmit={applyFilters}>
@@ -438,8 +489,12 @@ export function PaymentCenter({
                   <PaymentStatusBadge status={item.paymentStatus} />
                   {role !== "CUSTOMER" ? (
                     <span className="payment-list-card__manager">
-                      Customer: {item.customer?.name ?? "Unavailable"} ·{" "}
-                      {item.customer?.email ?? "Unavailable"}
+                      Customer: {item.customer?.name ?? "Unavailable"}
+                      {item.customer?.email ? ` · ${item.customer.email}` : ""}
+                      {role === "ADMIN"
+                        ? ` · Manager: ${item.manager?.name ?? "Unavailable"}${item.manager?.email ? ` (${item.manager.email})` : ""}`
+                        : ""}
+                      {` · Method: ${item.provider === "SSLCOMMERZ" ? "SSLCommerz" : item.provider}`}
                     </span>
                   ) : null}
                   <ArrowRight

@@ -8,6 +8,8 @@ import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useToast } from "@/components/toast-provider";
 import { authenticatedApiFetch } from "@/lib/authenticated-api";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { dashboardApiJson } from "@/lib/dashboard";
@@ -67,7 +69,10 @@ function formatCreatedAt(value?: string): string {
 
 export function PackageManagement({ role }: { role: "MANAGER" | "ADMIN" }) {
   const router = useRouter();
+  const toast = useToast();
   const { session, status, retry } = useAuthSession();
+  const [archiveTarget, setArchiveTarget] = useState<ManagedPackage | null>(null);
+  const [isArchiving, setIsArchiving] = useState(false);
   const [packages, setPackages] = useState<ManagedPackage[]>([]);
   const [categories, setCategories] = useState<PackageCategory[]>([]);
   const [searchInput, setSearchInput] = useState("");
@@ -182,21 +187,33 @@ export function PackageManagement({ role }: { role: "MANAGER" | "ADMIN" }) {
     statusFilter,
   ]);
 
-  async function archivePackage(item: ManagedPackage) {
-    if (!window.confirm(`Archive "${item.name}"? Existing booking history will be preserved.`)) {
-      return;
-    }
+  async function archivePackage() {
+    const item = archiveTarget;
+    if (!item) return;
+    setIsArchiving(true);
     setErrorMessage("");
     try {
-      await authenticatedApiFetch(
+      const response = await authenticatedApiFetch(
         `/${role === "ADMIN" ? "admin" : "manager"}/packages/${encodeURIComponent(item._id)}`,
         { method: "DELETE" },
       );
+      const result = (await response.json()) as {
+        success?: boolean;
+        message?: string;
+      };
+      if (!result.success) {
+        throw new Error(result.message ?? "Package could not be archived.");
+      }
+      toast.success(`"${item.name}" was archived.`);
+      setArchiveTarget(null);
       setRefreshKey((value) => value + 1);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Package could not be archived.",
-      );
+      const message =
+        error instanceof Error ? error.message : "Package could not be archived.";
+      setErrorMessage(message);
+      toast.error(message);
+    } finally {
+      setIsArchiving(false);
     }
   }
 
@@ -365,7 +382,7 @@ export function PackageManagement({ role }: { role: "MANAGER" | "ADMIN" }) {
                           <Link href={itemPath}>Edit package</Link>
                           <button
                             className="management-danger"
-                            onClick={() => void archivePackage(item)}
+                            onClick={() => setArchiveTarget(item)}
                             type="button"
                           >
                             Archive package
@@ -402,6 +419,23 @@ export function PackageManagement({ role }: { role: "MANAGER" | "ADMIN" }) {
           </button>
         </nav>
       ) : null}
+      <ConfirmDialog
+        busy={isArchiving}
+        confirmLabel="Archive package"
+        description={
+          <p>
+            Archive &ldquo;{archiveTarget?.name ?? "this package"}&rdquo;? It will be hidden from
+            the catalog while existing booking history is preserved.
+          </p>
+        }
+        destructive
+        onClose={() => {
+          if (!isArchiving) setArchiveTarget(null);
+        }}
+        onConfirm={() => void archivePackage()}
+        open={Boolean(archiveTarget)}
+        title="Archive this package?"
+      />
     </main>
   );
 }

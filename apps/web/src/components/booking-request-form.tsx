@@ -9,6 +9,7 @@ import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
+import { useToast } from "@/components/toast-provider";
 import {
   authenticatedApiJson,
   type Booking,
@@ -27,6 +28,7 @@ export function BookingRequestForm({
   packageInfo: CateringPackage;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const { session, status, retry } = useAuthSession();
   const [eventTitle, setEventTitle] = useState("");
   const [eventType, setEventType] = useState<BookingEventType>("OTHER");
@@ -90,11 +92,13 @@ export function BookingRequestForm({
           },
         }),
       });
+      toast.success("Booking request submitted. Your manager will review it.");
       router.push(`/dashboard/customer/bookings/${booking._id}`);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "The booking request failed.",
-      );
+      const message =
+        error instanceof Error ? error.message : "The booking request failed.";
+      setErrorMessage(message);
+      toast.error(message);
       setIsSubmitting(false);
     }
   }

@@ -50,6 +50,13 @@ export default async function PackageDetailPage({
   const item = await getPackage(id);
   if (!item) notFound();
   const mainImage = imageBackground(item.image);
+  const manager = item.manager;
+  const managerImage = imageBackground(
+    manager?.businessImage || manager?.image,
+  );
+  const managerDisplayName =
+    manager?.businessName || manager?.name || "Catering manager";
+  const managerContact = manager?.contactNumber || "";
 
   return (
     <main className="detail-page">
@@ -79,10 +86,73 @@ export default async function PackageDetailPage({
               href={`/bookings/new?packageId=${encodeURIComponent(item._id)}`}
             >
               <CalendarPlus aria-hidden="true" size={17} />
-              Request this package
+              Book This Package
             </Link>
           </div>
         </div>
+        {item.additionalInfo || manager ? (
+          <div className="detail-extra">
+            {item.additionalInfo ? (
+              <section className="detail-extra__card">
+                <span className="eyebrow">Additional information</span>
+                <h2>Good to know</h2>
+                <p>{item.additionalInfo}</p>
+              </section>
+            ) : null}
+            {manager ? (
+              <section className="detail-extra__card">
+                <span className="eyebrow">Your catering team</span>
+                <h2>Catering manager</h2>
+                <div className="manager-card">
+                  {managerImage ? (
+                    <div
+                      aria-label={`${managerDisplayName} image`}
+                      className="manager-card__image"
+                      role="img"
+                      style={managerImage}
+                    />
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="manager-card__image manager-card__image--fallback"
+                    >
+                      {managerDisplayName.charAt(0).toUpperCase() || "C"}
+                    </div>
+                  )}
+                  <div>
+                    <p className="manager-card__business">
+                      {manager.businessName
+                        ? "Catering business"
+                        : "Catering manager"}
+                    </p>
+                    <h3>{managerDisplayName}</h3>
+                    {manager.name &&
+                    manager.businessName &&
+                    manager.name !== manager.businessName ? (
+                      <p>Manager: {manager.name}</p>
+                    ) : null}
+                    {manager.serviceArea ? (
+                      <p>Service area: {manager.serviceArea}</p>
+                    ) : null}
+                    {manager.businessDescription ? (
+                      <p>{manager.businessDescription}</p>
+                    ) : null}
+                    {manager.businessAddress ? (
+                      <p>{manager.businessAddress}</p>
+                    ) : null}
+                    {managerContact ? (
+                      <p>
+                        <a href={`tel:${managerContact.replace(/[^+0-9]/g, "")}`}>
+                          {managerContact}
+                        </a>
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </section>
+            ) : null}
+          </div>
+        ) : null}
         <section className="menu-section">
           <span className="eyebrow">On the menu</span>
           <h2>Made to be shared.</h2>

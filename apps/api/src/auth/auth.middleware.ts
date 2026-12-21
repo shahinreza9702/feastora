@@ -14,6 +14,8 @@ export interface AuthenticatedUser {
   email: string;
   emailVerified: boolean;
   image?: string | null;
+  phone?: string;
+  address?: string;
   role: AuthRole;
 }
 
@@ -157,6 +159,8 @@ export async function authenticate(
       email: user.email,
       emailVerified: user.emailVerified,
       image: typeof user.image === "string" ? user.image : null,
+      phone: typeof user.phone === "string" ? user.phone : "",
+      address: typeof user.address === "string" ? user.address : "",
       role: user.role,
     };
     next();

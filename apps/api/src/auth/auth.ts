@@ -74,6 +74,20 @@ async function createAuth() {
         minPasswordLength: 12,
         maxPasswordLength: 128,
       },
+      user: {
+        additionalFields: {
+          phone: {
+            type: "string",
+            required: false,
+            defaultValue: "",
+          },
+          address: {
+            type: "string",
+            required: false,
+            defaultValue: "",
+          },
+        },
+      },
       ...(cookieDomain
         ? {
             advanced: {
@@ -123,7 +137,7 @@ async function createAuth() {
         before: createAuthMiddleware(async (context) => {
           if (context.path !== "/sign-up/email") return;
 
-          const password = context.body.password;
+          const password = context.body?.password;
           if (
             typeof password !== "string" ||
             !/[a-z]/.test(password) ||
@@ -134,6 +148,27 @@ async function createAuth() {
             throw new APIError("BAD_REQUEST", {
               message:
                 "Password must include lowercase and uppercase letters, a number, and a symbol",
+            });
+          }
+
+          const phone = context.body?.phone;
+          if (
+            typeof phone !== "string" ||
+            !/^[+0-9().\-\s]{7,25}$/.test(phone.trim())
+          ) {
+            throw new APIError("BAD_REQUEST", {
+              message: "A valid contact phone number is required",
+            });
+          }
+
+          const address = context.body?.address;
+          if (
+            typeof address !== "string" ||
+            address.trim().length < 5 ||
+            address.trim().length > 250
+          ) {
+            throw new APIError("BAD_REQUEST", {
+              message: "A contact address is required",
             });
           }
         }),
@@ -172,6 +207,8 @@ export interface AuthUserRecord extends Document {
   email?: string;
   emailVerified?: boolean;
   image?: string | null;
+  phone?: string;
+  address?: string;
   role?: string;
   banned?: boolean | null;
   banExpires?: Date | null;

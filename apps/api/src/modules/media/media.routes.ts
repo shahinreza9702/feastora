@@ -2,7 +2,7 @@ import { Router, type Response } from "express";
 import multer from "multer";
 import mongoose from "mongoose";
 import { z } from "zod";
-import { authenticate, requireRole } from "../../auth/auth.middleware.ts";
+import { authenticate } from "../../auth/auth.middleware.ts";
 import { CateringPackage } from "../../models/catering-package.model.ts";
 import {
   ImageUploadError,
@@ -12,9 +12,17 @@ import {
 
 export const mediaRouter = Router();
 
+export const uploadResourceTypes = [
+  "package",
+  "category",
+  "profile",
+  "business",
+] as const;
+export type UploadResourceType = (typeof uploadResourceTypes)[number];
+
 const uploadContextSchema = z
   .object({
-    resourceType: z.enum(["package", "category"]),
+    resourceType: z.enum(uploadResourceTypes),
     packageId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
   })
   .strict();
@@ -25,10 +33,18 @@ const upload = multer({
 });
 
 export function canUploadImage(
-  role: "ADMIN" | "MANAGER",
-  resourceType: "package" | "category",
+  role: "ADMIN" | "MANAGER" | "CUSTOMER",
+  resourceType: UploadResourceType,
 ): boolean {
-  return resourceType === "package" || role === "ADMIN";
+  if (resourceType === "package") {
+    return role === "ADMIN" || role === "MANAGER";
+  }
+  if (resourceType === "category") return role === "ADMIN";
+  if (resourceType === "profile") return true;
+  if (resourceType === "business") {
+    return role === "ADMIN" || role === "MANAGER";
+  }
+  return false;
 }
 
 function respondForMulterError(error: unknown, res: Response): boolean {
@@ -50,7 +66,6 @@ function respondForMulterError(error: unknown, res: Response): boolean {
 mediaRouter.post(
   "/images",
   authenticate,
-  requireRole("ADMIN", "MANAGER"),
   async (req, res, next) => {
     const parsedContext = uploadContextSchema.safeParse(req.query);
     if (!parsedContext.success) {
@@ -66,14 +81,17 @@ mediaRouter.post(
       res.status(401).json({ success: false, message: "Authentication is required" });
       return;
     }
-    if (user.role !== "ADMIN" && user.role !== "MANAGER") {
-      res.status(403).json({ success: false, message: "Panel access is required" });
-      return;
-    }
     if (!canUploadImage(user.role, resourceType)) {
       res.status(403).json({
         success: false,
-        message: "Only administrators can upload category images.",
+        message: "You do not have permission to upload this image.",
+      });
+      return;
+    }
+    if (packageId && resourceType !== "package") {
+      res.status(400).json({
+        success: false,
+        message: "Package scope is only valid for package image uploads.",
       });
       return;
     }

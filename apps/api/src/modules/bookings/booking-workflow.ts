@@ -9,6 +9,14 @@ export const BOOKING_STATUSES = [
   "COMPLETED",
 ] as const;
 
+export const BOOKING_PAYMENT_STATUSES = [
+  "UNPAID",
+  "PENDING",
+  "PAID",
+  "FAILED",
+  "REFUNDED",
+] as const;
+
 export const EVENT_PROGRESS_STATUSES = [
   "NOT_STARTED",
   "PREPARATION",
@@ -70,9 +78,11 @@ export const bookingListQuerySchema = z
     page: z.coerce.number().int().min(1).max(100000).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(20),
     status: z.enum(BOOKING_STATUSES).optional(),
+    paymentStatus: z.enum(BOOKING_PAYMENT_STATUSES).optional(),
     search: z.string().trim().max(100).optional(),
     customerId: objectIdSchema.optional(),
     managerId: objectIdSchema.optional(),
+    issue: z.enum(["OPEN", "RESOLVED"]).optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     sort: z.enum(["eventAsc", "eventDesc", "createdDesc"]).default("createdDesc"),
@@ -91,6 +101,22 @@ export const bookingListQuerySchema = z
 export const actionNoteSchema = z
   .object({ note: z.string().trim().max(500).optional().default("") })
   .strict();
+
+export const issueReviewSchema = z
+  .object({
+    status: z.enum(["OPEN", "RESOLVED"]),
+    note: z.string().trim().max(1000).optional().default(""),
+  })
+  .strict()
+  .superRefine(({ status, note }, context) => {
+    if (status === "OPEN" && note.length < 3) {
+      context.addIssue({
+        code: "custom",
+        path: ["note"],
+        message: "Describe the reported issue or fraud concern",
+      });
+    }
+  });
 
 export const cancellationSchema = z
   .object({ reason: z.string().trim().max(500).optional().default("") })

@@ -4,13 +4,16 @@ import {
   Activity,
   ArrowLeftToLine,
   ArrowRightToLine,
+  CalendarClock,
   CalendarDays,
   ChevronRight,
   CreditCard,
   LayoutDashboard,
   Menu,
   Package,
+  ReceiptText,
   Shield,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -21,15 +24,17 @@ import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
-import { PublicSiteChrome } from "@/components/public-site-chrome";
+import { AssistantWidget } from "@/components/assistant-widget";
+import { NotificationCenter } from "@/components/notification-center";
 import { authClient, type AppRole } from "@/lib/auth-client";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { imageBackground } from "@/lib/packages";
 import { useAuthSession } from "@/lib/use-auth-session";
 
-type PanelRole = Extract<AppRole, "ADMIN" | "MANAGER">;
+type PanelRole = AppRole;
 
 const roleLabels: Record<PanelRole, string> = {
+  CUSTOMER: "Customer",
   ADMIN: "Administrator",
   MANAGER: "Manager",
 };
@@ -38,6 +43,10 @@ const labelBySegment: Record<string, string> = {
   dashboard: "Overview",
   admin: "Admin",
   manager: "Manager",
+  managers: "Managers",
+  customers: "Customers",
+  events: "Events",
+  transactions: "Transactions",
   users: "Users",
   categories: "Categories",
   packages: "Packages",
@@ -81,7 +90,9 @@ function PanelSidebar({
           {
             label: "Management",
             items: [
-              { label: "Users", href: "/dashboard/admin/users", icon: Users },
+              { label: "Managers", href: "/dashboard/admin/managers", icon: UserRound },
+              { label: "Customers", href: "/dashboard/admin/customers", icon: Users },
+              { label: "All users", href: "/dashboard/admin/users", icon: Shield },
               { label: "Categories", href: "/dashboard/admin/categories", icon: Shield },
               { label: "Packages", href: "/dashboard/admin/packages", icon: Package },
               { label: "Bookings", href: "/dashboard/admin/bookings", icon: CalendarDays },
@@ -90,31 +101,54 @@ function PanelSidebar({
           {
             label: "Finance",
             items: [
-              { label: "Transactions", href: "/dashboard/admin/payments", icon: CreditCard },
+              { label: "Transactions", href: "/dashboard/admin/transactions", icon: ReceiptText },
             ],
           },
         ]
-      : [
-          {
-            label: "Overview",
-            items: [
-              { label: "Dashboard", href: "/dashboard/manager", icon: LayoutDashboard },
-            ],
-          },
-          {
-            label: "Operations",
-            items: [
-              { label: "My packages", href: "/dashboard/manager/packages", icon: Package },
-              { label: "Bookings", href: "/dashboard/manager/bookings", icon: CalendarDays },
-            ],
-          },
-          {
-            label: "Finance",
-            items: [
-              { label: "Payments", href: "/dashboard/manager/payments", icon: CreditCard },
-            ],
-          },
-        ];
+      : role === "CUSTOMER"
+        ? [
+            {
+              label: "Overview",
+              items: [
+                { label: "Dashboard", href: "/dashboard/customer", icon: LayoutDashboard },
+              ],
+            },
+            {
+              label: "Catering",
+              items: [
+                { label: "Explore packages", href: "/dashboard/customer/packages", icon: Package },
+                { label: "My bookings", href: "/dashboard/customer/bookings", icon: CalendarDays },
+              ],
+            },
+            {
+              label: "Finance",
+              items: [
+                { label: "Payments", href: "/dashboard/customer/payments", icon: CreditCard },
+              ],
+            },
+          ]
+        : [
+            {
+              label: "Overview",
+              items: [
+                { label: "Dashboard", href: "/dashboard/manager", icon: LayoutDashboard },
+              ],
+            },
+            {
+              label: "Operations",
+              items: [
+                { label: "My packages", href: "/dashboard/manager/packages", icon: Package },
+                { label: "Bookings", href: "/dashboard/manager/bookings", icon: CalendarDays },
+                { label: "Events", href: "/dashboard/manager/events", icon: CalendarClock },
+              ],
+            },
+            {
+              label: "Finance",
+              items: [
+                { label: "Payments", href: "/dashboard/manager/payments", icon: CreditCard },
+              ],
+            },
+          ];
 
   return (
     <aside
@@ -257,6 +291,7 @@ function ManagementPanel({
               <h1>{pageTitle}</h1>
             </div>
           </div>
+          <NotificationCenter />
           <details className="panel-account-menu">
             <summary>
               <span className="panel-avatar">
@@ -293,6 +328,7 @@ function ManagementPanel({
         ) : null}
         <div className="management-app__content">{children}</div>
       </div>
+      {role === "CUSTOMER" ? <AssistantWidget /> : null}
     </div>
   );
 }
@@ -319,8 +355,7 @@ export function PanelRouteLayout({ children }: { children: ReactNode }) {
   if (status !== "authenticated" || !session) {
     return <AuthSessionLoading message="Checking your CaterPro account..." />;
   }
-  if (role === "CUSTOMER") return <PublicSiteChrome>{children}</PublicSiteChrome>;
-  if (role !== "ADMIN" && role !== "MANAGER") {
+  if (role !== "ADMIN" && role !== "MANAGER" && role !== "CUSTOMER") {
     return <AuthSessionLoading message="This account does not have panel access." />;
   }
 

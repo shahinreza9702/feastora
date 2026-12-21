@@ -13,6 +13,7 @@ import {
 } from "../../auth/auth.middleware.ts";
 import { Booking } from "../../models/booking.model.ts";
 import { Payment } from "../../models/payment.model.ts";
+import { createNotifications } from "../notifications/notifications.service.ts";
 import {
   bookingPaymentStatusForOutcome,
   canAccessPayment,
@@ -223,6 +224,27 @@ async function settlePayment(
     );
     if (!updatedPayment) {
       throw new PaymentConflictError("Payment status changed during settlement");
+    }
+    if (outcome === "SUCCESS") {
+      await createNotifications(
+        [
+          {
+            recipientId: booking.customerId,
+            type: "PAYMENT",
+            title: "Payment confirmed",
+            message: `Payment for booking ${booking.bookingReference} has been confirmed.`,
+            href: `/dashboard/customer/bookings/${booking._id}`,
+          },
+          {
+            recipientId: booking.managerId,
+            type: "PAYMENT",
+            title: "Booking payment received",
+            message: `Payment for booking ${booking.bookingReference} has been confirmed.`,
+            href: `/dashboard/manager/bookings/${booking._id}`,
+          },
+        ],
+        session,
+      );
     }
     return outcome;
   });

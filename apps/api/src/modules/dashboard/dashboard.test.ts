@@ -11,12 +11,18 @@ import {
   managerPackageFieldsSchema,
   packageListQuerySchema,
 } from "../packages/management.routes.ts";
+import { Payment } from "../../models/payment.model.ts";
 import {
   buildBookingOverviewPipeline,
   buildManagerPaymentOverviewPipeline,
+  buildMonthlyRevenuePipeline,
   buildPaymentOverviewPipeline,
   parseAnalyticsRange,
 } from "./analytics.service.ts";
+import {
+  buildAdminOverviewPipeline,
+  parseAdminOverviewQuery,
+} from "./admin-overview.service.ts";
 
 test("analytics date range defaults to the last 30 UTC days", () => {
   const range = parseAnalyticsRange(
@@ -35,6 +41,64 @@ test("analytics date range rejects reversed and overlong ranges", () => {
   assert.throws(() =>
     parseAnalyticsRange({ from: "2024-01-01", to: "2026-12-19" }),
   );
+});
+
+test("admin overview query supports all time and UTC date ranges", () => {
+  const allTime = parseAdminOverviewQuery(
+    {},
+    new Date("2026-12-19T16:00:00.000Z"),
+  );
+  assert.equal(allTime.from, undefined);
+  assert.equal(allTime.toExclusive, undefined);
+  assert.equal(allTime.year, 2026);
+  assert.equal(allTime.month, 12);
+
+  const ranged = parseAdminOverviewQuery({
+    from: "2026-12-01",
+    to: "2026-12-19",
+    month: "11",
+    year: "2025",
+  });
+  assert.equal(ranged.from?.toISOString(), "2026-12-01T00:00:00.000Z");
+  assert.equal(
+    ranged.toExclusive?.toISOString(),
+    "2026-12-20T00:00:00.000Z",
+  );
+  assert.equal(ranged.year, 2025);
+  assert.equal(ranged.month, 11);
+  assert.throws(() => parseAdminOverviewQuery({ from: "2026-12-01" }));
+  assert.throws(() =>
+    parseAdminOverviewQuery({ from: "2026-12-20", to: "2026-12-19" }),
+  );
+  assert.throws(() => parseAdminOverviewQuery({ month: "12" }));
+});
+
+test("admin overview reports completed bookings and only verified BDT revenue", () => {
+  const pipeline = buildAdminOverviewPipeline(
+    parseAdminOverviewQuery({
+      from: "2026-12-01",
+      to: "2026-12-19",
+      month: "12",
+      year: "2026",
+    }),
+  );
+  const initialMatch = pipeline[0];
+  assert.ok(initialMatch && "$match" in initialMatch);
+  assert.deepEqual(initialMatch.$match, {
+    status: "COMPLETED",
+    progressStatus: "COMPLETED",
+  });
+  const lookup = pipeline.find((stage) => "$lookup" in stage);
+  assert.ok(lookup && "$lookup" in lookup);
+  assert.equal(lookup.$lookup.from, Payment.collection.name);
+  assert.deepEqual(lookup.$lookup.pipeline?.[0], {
+    $match: {
+      $expr: { $eq: ["$bookingId", "$$bookingId"] },
+      paymentStatus: "SUCCESS",
+      currency: "BDT",
+      validatedAt: { $type: "date" },
+    },
+  });
 });
 
 test("manager and customer booking aggregates are scoped to authenticated identity", () => {
@@ -183,6 +247,7 @@ test("dashboard and management endpoints reject unauthenticated access", async (
   const address = server.address() as AddressInfo;
   const paths = [
     "/api/dashboard/overview",
+    "/api/admin/overview",
     "/api/admin/users",
     "/api/admin/packages",
     "/api/admin/categories",
@@ -193,6 +258,49 @@ test("dashboard and management endpoints reject unauthenticated access", async (
   );
   assert.deepEqual(
     responses.map((response) => response.status),
-    [401, 401, 401, 401, 401],
+    [401, 401, 401, 401, 401, 401],
+  );
+});
+
+test("monthly revenue aggregation groups successful validated BDT payments by month", () => {
+  const pipeline = buildMonthlyRevenuePipeline(
+    parseAnalyticsRange({ from: "2026-01-01", to: "2026-12-19" }),
+    {},
+  );
+  const match = pipeline[0];
+  assert.ok(match && "$match" in match);
+  const filter = match.$match as Record<string, unknown>;
+  assert.equal(filter.currency, "BDT");
+  assert.equal(filter.paymentStatus, "SUCCESS");
+  assert.ok(filter.validatedAt);
+  const group = pipeline.find((stage) => "$group" in stage);
+  assert.ok(group && "$group" in group);
+  assert.equal(group.$group._id.$dateToString.format, "%Y-%m");
+});
+
+test("analytics role endpoints reject unauthenticated access", async (context) => {
+  const server = app.listen(0);
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  context.after(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
+  );
+  const address = server.address() as AddressInfo;
+  const paths = [
+    "/api/analytics/customer",
+    "/api/analytics/manager",
+    "/api/analytics/admin",
+  ];
+  const responses = await Promise.all(
+    paths.map((path) => fetch(`http://127.0.0.1:${address.port}${path}`)),
+  );
+  assert.deepEqual(
+    responses.map((response) => response.status),
+    [401, 401, 401],
   );
 });

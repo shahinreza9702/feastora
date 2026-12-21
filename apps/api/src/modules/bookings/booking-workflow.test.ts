@@ -151,6 +151,14 @@ test("booking list filters validate pagination and date ranges", () => {
     }).success,
     false,
   );
+  assert.equal(
+    bookingListQuerySchema.safeParse({ paymentStatus: "PAID" }).success,
+    true,
+  );
+  assert.equal(
+    bookingListQuerySchema.safeParse({ paymentStatus: "INITIATED" }).success,
+    false,
+  );
 });
 
 test("booking documents validate without a database connection", async () => {

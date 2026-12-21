@@ -16,6 +16,8 @@ import { adminAuthRouter } from "./modules/admin/auth.routes.ts";
 import { authProfileRouter } from "./modules/auth/auth.routes.ts";
 import { categoriesRouter } from "./modules/categories/categories.routes.ts";
 import { adminCategoriesRouter } from "./modules/categories/management.routes.ts";
+import { adminOverviewRouter } from "./modules/dashboard/admin-overview.routes.ts";
+import { analyticsRouter } from "./modules/dashboard/analytics.routes.ts";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes.ts";
 import {
   adminBookingsRouter,
@@ -23,12 +25,15 @@ import {
   managerBookingsRouter,
 } from "./modules/bookings/bookings.routes.ts";
 import { paymentsRouter } from "./modules/payments/payments.routes.ts";
+import { reviewsRouter } from "./modules/reviews/reviews.routes.ts";
+import { notificationsRouter } from "./modules/notifications/notifications.routes.ts";
 import { mediaRouter } from "./modules/media/media.routes.ts";
 import {
   adminPackagesRouter,
   managerPackagesRouter,
 } from "./modules/packages/management.routes.ts";
 import { packagesRouter } from "./modules/packages/packages.routes.ts";
+import { contactRouter } from "./modules/contact/contact.routes.ts";
 
 const app: Express = express();
 const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:3000")
@@ -80,6 +85,8 @@ app.use("/availability", availabilityRouter);
 app.use("/api/availability", availabilityRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/dashboard", dashboardRouter);
+app.use("/api/analytics", analyticsRouter);
+app.use("/api/admin", adminOverviewRouter);
 app.use("/api/media", mediaRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/admin/categories", adminCategoriesRouter);
@@ -94,6 +101,9 @@ app.use(
   express.urlencoded({ extended: false, limit: "32kb", parameterLimit: 50 }),
   paymentsRouter,
 );
+app.use("/api/reviews", reviewsRouter);
+app.use("/api/contact", contactRouter);
+app.use("/api/notifications", notificationsRouter);
 app.use("/api", authProfileRouter);
 app.use("/api/admin", adminAuthRouter);
 

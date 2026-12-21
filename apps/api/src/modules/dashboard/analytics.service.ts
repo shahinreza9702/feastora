@@ -74,12 +74,32 @@ interface RecentBooking {
   _id: mongoose.Types.ObjectId;
   bookingReference: string;
   packageSnapshot: { name: string };
+  customerContact?: { name: string; email: string };
   event: { title: string; startsAt: Date };
   status: string;
   progressStatus: string;
   totalAmount: number;
   currency: string;
   createdAt: Date;
+}
+
+interface ManagerBookingGroup {
+  _id: mongoose.Types.ObjectId;
+  bookings: number;
+  confirmed: number;
+  completed: number;
+}
+
+interface MonthlyRevenueGroup {
+  _id: string;
+  revenue: number;
+  transactions: number;
+}
+
+export interface MonthlyRevenuePoint {
+  month: string;
+  revenue: number;
+  transactions: number;
 }
 
 interface BookingFacet {
@@ -89,6 +109,8 @@ interface BookingFacet {
   popularity: PopularPackage[];
   recent: RecentBooking[];
   upcoming: RecentBooking[];
+  awaitingPayment: RecentBooking[];
+  byManager: ManagerBookingGroup[];
   paidCounts: Array<{ paid: number; unpaidCompleted: number }>;
 }
 
@@ -96,6 +118,7 @@ interface PaymentFacet {
   totals: Array<{ amount: number; count: number }>;
   pending: Array<{ amount: number; count: number }>;
   trends: TrendCount[];
+  monthly: MonthlyRevenueGroup[];
   recent: RecentTransaction[];
 }
 
@@ -154,10 +177,9 @@ export function buildBookingOverviewPipeline(
         ? { managerId: userId }
         : {};
   const ranged = dateMatch("createdAt", range);
-  const pipeline: PipelineStage[] = [{ $match: scope }];
-
-  if (role !== "ADMIN") {
-    pipeline.push({
+  const pipeline: PipelineStage[] = [
+    { $match: scope },
+    {
       $lookup: {
         from: Payment.collection.name,
         let: { bookingId: "$_id" },
@@ -172,120 +194,229 @@ export function buildBookingOverviewPipeline(
         ],
         as: "verifiedPayments",
       },
-    });
-  }
-
-  pipeline.push({
-    $facet: {
-      statuses: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
-      progress: [{ $group: { _id: "$progressStatus", count: { $sum: 1 } } }],
-      trends: [
-        { $match: ranged },
-        dateGroup("createdAt"),
-        { $sort: { _id: 1 } },
-      ],
-      popularity: [
-        {
-          $match: {
-            ...ranged,
-            status: { $in: ["CONFIRMED", "COMPLETED"] },
-          },
-        },
-        {
-          $group: {
-            _id: "$packageId",
-            name: { $first: "$packageSnapshot.name" },
-            bookings: { $sum: 1 },
-          },
-        },
-        { $sort: { bookings: -1, name: 1 } },
-        { $limit: 5 },
-      ],
-      recent: [
-        { $sort: { createdAt: -1 } },
-        { $limit: 5 },
-        {
-          $project: {
-            bookingReference: 1,
-            packageSnapshot: 1,
-            "event.title": 1,
-            "event.startsAt": 1,
-            status: 1,
-            progressStatus: 1,
-            totalAmount: 1,
-            currency: 1,
-            createdAt: 1,
-          },
-        },
-      ],
-      upcoming:
-        role === "CUSTOMER"
-          ? [
-              {
-                $match: {
-                  status: "CONFIRMED",
-                  "event.startsAt": { $gte: now },
-                },
-              },
-              { $sort: { "event.startsAt": 1 } },
-              { $limit: 5 },
-              {
-                $project: {
-                  bookingReference: 1,
-                  packageSnapshot: 1,
-                  "event.title": 1,
-                  "event.startsAt": 1,
-                  status: 1,
-                  progressStatus: 1,
-                  totalAmount: 1,
-                  currency: 1,
-                  createdAt: 1,
-                },
-              },
-            ]
-          : emptyFacet,
-      paidCounts:
-        role !== "ADMIN"
-          ? [
-              {
-                $group: {
-                  _id: null,
-                  paid: {
-                    $sum: {
-                      $cond: [
-                        { $gt: [{ $size: "$verifiedPayments" }, 0] },
-                        1,
-                        0,
-                      ],
-                    },
-                  },
-                  unpaidCompleted: {
-                    $sum: {
-                      $cond: [
-                        {
-                          $and: [
-                            { $eq: ["$status", "COMPLETED"] },
-                            { $eq: [{ $size: "$verifiedPayments" }, 0] },
-                          ],
-                        },
-                        1,
-                        0,
-                      ],
-                    },
-                  },
-                },
-              },
-              { $project: { _id: 0, paid: 1, unpaidCompleted: 1 } },
-            ]
-          : emptyFacet,
     },
-  });
+    {
+      $facet: {
+        statuses: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
+        progress: [{ $group: { _id: "$progressStatus", count: { $sum: 1 } } }],
+        trends: [
+          { $match: ranged },
+          dateGroup("createdAt"),
+          { $sort: { _id: 1 } },
+        ],
+        popularity: [
+          {
+            $match: {
+              ...ranged,
+              status: { $in: ["CONFIRMED", "COMPLETED"] },
+            },
+          },
+          {
+            $group: {
+              _id: "$packageId",
+              name: { $first: "$packageSnapshot.name" },
+              bookings: { $sum: 1 },
+            },
+          },
+          { $sort: { bookings: -1, name: 1 } },
+          { $limit: 5 },
+        ],
+        recent: [
+          { $sort: { createdAt: -1 } },
+          { $limit: 5 },
+          {
+            $project: {
+              bookingReference: 1,
+              packageSnapshot: 1,
+              "customerContact.name": 1,
+              "customerContact.email": 1,
+              "event.title": 1,
+              "event.startsAt": 1,
+              status: 1,
+              progressStatus: 1,
+              totalAmount: 1,
+              currency: 1,
+              createdAt: 1,
+            },
+          },
+        ],
+        upcoming:
+          role === "CUSTOMER"
+            ? [
+                {
+                  $match: {
+                    status: "CONFIRMED",
+                    "event.startsAt": { $gte: now },
+                  },
+                },
+                { $sort: { "event.startsAt": 1 } },
+                { $limit: 5 },
+                {
+                  $project: {
+                    bookingReference: 1,
+                    packageSnapshot: 1,
+                    "event.title": 1,
+                    "event.startsAt": 1,
+                    status: 1,
+                    progressStatus: 1,
+                    totalAmount: 1,
+                    currency: 1,
+                    createdAt: 1,
+                  },
+                },
+              ]
+            : emptyFacet,
+        awaitingPayment: [
+          {
+            $match: {
+              status: "COMPLETED",
+              verifiedPayments: { $size: 0 },
+            },
+          },
+          { $sort: { createdAt: -1 } },
+          { $limit: 5 },
+          {
+            $project: {
+              bookingReference: 1,
+              packageSnapshot: 1,
+              "customerContact.name": 1,
+              "customerContact.email": 1,
+              "event.title": 1,
+              "event.startsAt": 1,
+              status: 1,
+              progressStatus: 1,
+              totalAmount: 1,
+              currency: 1,
+              createdAt: 1,
+            },
+          },
+        ],
+        byManager: [
+          {
+            $group: {
+              _id: "$managerId",
+              bookings: { $sum: 1 },
+              confirmed: {
+                $sum: { $cond: [{ $eq: ["$status", "CONFIRMED"] }, 1, 0] },
+              },
+              completed: {
+                $sum: { $cond: [{ $eq: ["$status", "COMPLETED"] }, 1, 0] },
+              },
+            },
+          },
+          { $sort: { bookings: -1, _id: 1 } },
+          { $limit: 8 },
+        ],
+        paidCounts: [
+          {
+            $group: {
+              _id: null,
+              paid: {
+                $sum: {
+                  $cond: [
+                    { $gt: [{ $size: "$verifiedPayments" }, 0] },
+                    1,
+                    0,
+                  ],
+                },
+              },
+              unpaidCompleted: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $eq: ["$status", "COMPLETED"] },
+                        { $eq: [{ $size: "$verifiedPayments" }, 0] },
+                      ],
+                    },
+                    1,
+                    0,
+                  ],
+                },
+              },
+            },
+          },
+          { $project: { _id: 0, paid: 1, unpaidCompleted: 1 } },
+        ],
+      },
+    },
+  ];
   return pipeline;
+}
+
+export function monthlyRevenueWindow(now = new Date()): {
+  start: Date;
+  end: Date;
+} {
+  const start = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1),
+  );
+  const end = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+  );
+  return { start, end };
+}
+
+function monthlyRevenueStages(now: Date): PipelineStage.FacetPipelineStage[] {
+  const { start, end } = monthlyRevenueWindow(now);
+  return [
+    {
+      $match: {
+        paymentStatus: "SUCCESS",
+        validatedAt: { $gte: start, $lt: end },
+      },
+    },
+    {
+      $group: {
+        _id: {
+          $dateToString: {
+            format: "%Y-%m",
+            date: "$validatedAt",
+            timezone: "UTC",
+          },
+        },
+        revenue: { $sum: "$amount" },
+        transactions: { $sum: 1 },
+      },
+    },
+    { $sort: { _id: 1 } },
+  ];
+}
+
+export function buildMonthlyRevenuePipeline(
+  range: AnalyticsRange,
+  filter: Record<string, unknown>,
+): PipelineStage[] {
+  return [
+    {
+      $match: {
+        currency: "BDT",
+        paymentStatus: "SUCCESS",
+        ...dateMatch("validatedAt", range),
+        ...filter,
+      },
+    },
+    {
+      $group: {
+        _id: {
+          $dateToString: {
+            format: "%Y-%m",
+            date: "$validatedAt",
+            timezone: "UTC",
+          },
+        },
+        revenue: { $sum: "$amount" },
+        transactions: { $sum: 1 },
+      },
+    },
+    { $sort: { _id: 1 } },
+  ];
 }
 
 export function buildPaymentOverviewPipeline(
   range: AnalyticsRange,
   filter: Record<string, unknown>,
+  now = new Date(),
 ): PipelineStage[] {
   const pipeline: PipelineStage[] = [
     { $match: { currency: "BDT", paymentStatus: { $in: ["SUCCESS", "INITIATED", "PENDING"] }, ...filter } },
@@ -323,6 +454,7 @@ export function buildPaymentOverviewPipeline(
         },
         { $sort: { _id: 1 } },
       ],
+      monthly: monthlyRevenueStages(now),
       recent: [
         { $sort: { createdAt: -1 } },
         { $limit: 5 },
@@ -345,6 +477,7 @@ export function buildPaymentOverviewPipeline(
 export function buildManagerPaymentOverviewPipeline(
   managerId: mongoose.Types.ObjectId,
   range: AnalyticsRange,
+  now = new Date(),
 ): PipelineStage[] {
   return [
     { $match: { managerId } },
@@ -399,6 +532,7 @@ export function buildManagerPaymentOverviewPipeline(
           },
           { $sort: { _id: 1 } },
         ],
+        monthly: monthlyRevenueStages(now),
         recent: [
           { $sort: { createdAt: -1 } },
           { $limit: 5 },
@@ -479,6 +613,30 @@ function countByStatus(
   return Object.fromEntries(statuses.map((status) => [status, counts.get(status) ?? 0]));
 }
 
+function completeMonthlyRevenue(
+  rows: MonthlyRevenueGroup[],
+  now: Date,
+): MonthlyRevenuePoint[] {
+  const values = new Map(rows.map((row) => [row._id, row]));
+  const { start } = monthlyRevenueWindow(now);
+  return Array.from({ length: 12 }, (_, index) => {
+    const date = new Date(
+      Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + index, 1),
+    );
+    const month = date.toISOString().slice(0, 7);
+    const row = values.get(month);
+    return {
+      month,
+      revenue: roundMoney(row?.revenue ?? 0),
+      transactions: row?.transactions ?? 0,
+    };
+  });
+}
+
+function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
 function single<T>(rows: T[]): T | undefined {
   return rows[0];
 }
@@ -503,29 +661,35 @@ export async function getDashboardOverview(
     popularity: [],
     recent: [],
     upcoming: [],
+    awaitingPayment: [],
+    byManager: [],
     paidCounts: [],
   };
   const [payments] =
     user.role === "MANAGER"
       ? await Booking.aggregate<PaymentFacet>(
-          buildManagerPaymentOverviewPipeline(userId, range),
+          buildManagerPaymentOverviewPipeline(userId, range, now),
         )
       : await Payment.aggregate<PaymentFacet>(
           buildPaymentOverviewPipeline(
             range,
             user.role === "CUSTOMER" ? { customerId: userId } : {},
+            now,
           ),
         );
   const paymentSummary = payments ?? {
     totals: [],
     pending: [],
     trends: [],
+    monthly: [],
     recent: [],
   };
-  const verifiedRevenue = single(paymentSummary.totals)?.amount ?? 0;
-  const pendingPayments = single(paymentSummary.pending)?.amount ?? 0;
+  const verifiedRevenue = roundMoney(single(paymentSummary.totals)?.amount ?? 0);
+  const successfulTransactions = single(paymentSummary.totals)?.count ?? 0;
+  const pendingPayments = roundMoney(single(paymentSummary.pending)?.amount ?? 0);
   const bookingTrends = completeTrend(bookings.trends, range, "count");
   const revenueTrends = completeTrend(paymentSummary.trends, range, "amount");
+  const monthlyRevenue = completeMonthlyRevenue(paymentSummary.monthly ?? [], now);
 
   if (user.role === "CUSTOMER") {
     const counts = countByStatus(bookings.statuses, bookingStatuses);
@@ -535,10 +699,12 @@ export async function getDashboardOverview(
       role: user.role,
       stats: {
         totalBookings: Object.values(counts).reduce((sum, count) => sum + count, 0),
+        pendingRequests: counts.PENDING,
         pendingBookings: counts.PENDING,
         confirmedBookings: counts.CONFIRMED,
         preparationBookings: progress.PREPARATION,
         inProgressBookings: progress.IN_PROGRESS,
+        completedEvents: counts.COMPLETED,
         completedBookings: counts.COMPLETED,
         cancelledOrRejectedBookings: counts.CANCELLED + counts.REJECTED,
         paidBookings: paid?.paid ?? 0,
@@ -553,6 +719,7 @@ export async function getDashboardOverview(
       recentBookings: bookings.recent,
       recentPayments: paymentSummary.recent,
       upcomingBookings: bookings.upcoming,
+      awaitingPayments: bookings.awaitingPayment,
     };
   }
 
@@ -579,32 +746,44 @@ export async function getDashboardOverview(
     const counts = countByStatus(bookings.statuses, bookingStatuses);
     const progress = countByStatus(bookings.progress, progressStatuses);
     const paid = single(bookings.paidCounts);
+    const packageTotal = single(packages)?.total ?? 0;
+    const totalBookings = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const waitingPayment = paid?.unpaidCompleted ?? 0;
     return {
       role: user.role,
       stats: {
-        assignedPackages: single(packages)?.total ?? 0,
+        totalCateringPackages: packageTotal,
+        assignedPackages: packageTotal,
         activePackages: single(packages)?.active ?? 0,
-        totalBookings: Object.values(counts).reduce((sum, count) => sum + count, 0),
+        totalBookingRequests: totalBookings,
+        totalBookings,
         pendingBookings: counts.PENDING,
         confirmedBookings: counts.CONFIRMED,
         preparationBookings: progress.PREPARATION,
         inProgressBookings: progress.IN_PROGRESS,
+        completedEvents: counts.COMPLETED,
         completedBookings: counts.COMPLETED,
         rejectedOrCancelledBookings: counts.REJECTED + counts.CANCELLED,
         paidBookings: paid?.paid ?? 0,
-        completedAwaitingPayment: paid?.unpaidCompleted ?? 0,
+        completedEventsAwaitingPayment: waitingPayment,
+        completedAwaitingPayment: waitingPayment,
+        awaitingPaymentBookings: waitingPayment,
+        totalRevenue: verifiedRevenue,
+        totalRevenueReceived: verifiedRevenue,
         verifiedRevenue,
-        successfulTransactions: single(paymentSummary.totals)?.count ?? 0,
+        successfulTransactions,
         pendingPaymentAmount: pendingPayments,
       },
       charts: {
         bookingStatuses: Object.entries(counts).map(([status, count]) => ({ status, count })),
         bookingTrends,
         revenueTrends,
+        monthlyRevenue,
         popularPackages: bookings.popularity,
       },
       recentBookings: bookings.recent,
       recentPayments: paymentSummary.recent,
+      awaitingPayments: bookings.awaitingPayment,
     };
   }
 
@@ -617,8 +796,43 @@ export async function getDashboardOverview(
     { $match: { isDeleted: { $ne: true } } },
     { $count: "total" },
   ]);
+  const managerGroups = bookings.byManager ?? [];
+  const managerRecords =
+    managerGroups.length > 0
+      ? await authDb
+          .collection("user")
+          .find({
+            _id: { $in: managerGroups.map((group) => new mongoose.Types.ObjectId(group._id)) },
+          })
+          .project<{ _id: mongoose.Types.ObjectId; name?: string; email?: string }>({
+            name: 1,
+            email: 1,
+          })
+          .toArray()
+      : [];
+  const managerById = new Map(
+    managerRecords.map((manager) => [
+      manager._id.toString(),
+      { name: manager.name ?? "", email: manager.email ?? "" },
+    ]),
+  );
+  const bookingsByManager = managerGroups.map((group) => {
+    const managerId = group._id.toString();
+    const manager = managerById.get(managerId);
+    return {
+      managerId,
+      name: manager?.name || "Unnamed manager",
+      email: manager?.email ?? "",
+      bookings: group.bookings,
+      confirmed: group.confirmed,
+      completed: group.completed,
+    };
+  });
   const counts = countByStatus(bookings.statuses, bookingStatuses);
   const roles = countByStatus(userFacets?.roles ?? [], ["CUSTOMER", "MANAGER", "ADMIN"]);
+  const totalBookings = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const packageTotal = packageCounts?.total ?? 0;
+  const waitingPayment = single(bookings.paidCounts)?.unpaidCompleted ?? 0;
   const growthByDate = new Map<string, { customers: number; managers: number }>();
   for (const row of userFacets?.growth ?? []) {
     const current = growthByDate.get(row._id.date) ?? { customers: 0, managers: 0 };
@@ -630,23 +844,35 @@ export async function getDashboardOverview(
   return {
     role: user.role,
     stats: {
+      totalRegisteredCustomers: roles.CUSTOMER,
+      totalCateringManagers: roles.MANAGER,
+      totalCateringPackages: packageTotal,
       totalCustomers: roles.CUSTOMER,
       totalManagers: roles.MANAGER,
-      totalPackages: packageCounts?.total ?? 0,
-      totalBookings: Object.values(counts).reduce((sum, count) => sum + count, 0),
+      totalPackages: packageTotal,
+      totalBookings,
       pendingBookings: counts.PENDING,
       confirmedBookings: counts.CONFIRMED,
+      totalCompletedEvents: counts.COMPLETED,
+      completedEvents: counts.COMPLETED,
       completedBookings: counts.COMPLETED,
       cancelledOrRejectedBookings: counts.CANCELLED + counts.REJECTED,
+      totalRevenueReceived: verifiedRevenue,
       verifiedRevenue,
-      successfulTransactions: single(paymentSummary.totals)?.count ?? 0,
+      successfulTransactions,
       pendingPaymentAmount: pendingPayments,
+      completedEventsAwaitingPayment: waitingPayment,
+      completedAwaitingPayment: waitingPayment,
+      awaitingPaymentBookings: waitingPayment,
+      paidBookings: single(bookings.paidCounts)?.paid ?? 0,
     },
     charts: {
       bookingStatuses: Object.entries(counts).map(([status, count]) => ({ status, count })),
       bookingTrends,
       revenueTrends,
+      monthlyRevenue,
       popularPackages: bookings.popularity,
+      bookingsByManager,
       userGrowth: completeTrend(
         [...growthByDate].map(([date, countsForDate]) => ({
           _id: date,
@@ -674,6 +900,7 @@ export async function getDashboardOverview(
     },
     recentBookings: bookings.recent,
     recentPayments: paymentSummary.recent,
+    awaitingPayments: bookings.awaitingPayment,
     recentUsers: userFacets?.recent ?? [],
   };
 }

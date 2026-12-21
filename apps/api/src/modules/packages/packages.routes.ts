@@ -1,10 +1,101 @@
 import { Router } from "express";
 import mongoose from "mongoose";
+import { ObjectId } from "mongodb";
 import { z } from "zod";
+import { getAuthDatabase, type AuthUserRecord } from "../../auth/auth.ts";
 import { Category } from "../../models/category.model.ts";
 import { CateringPackage } from "../../models/catering-package.model.ts";
 
 export const packagesRouter = Router();
+
+export interface PublicManagerInfo {
+  id: string;
+  name: string;
+  image: string;
+  businessName: string;
+  businessDescription: string;
+  businessImage: string;
+  businessAddress: string;
+  contactNumber: string;
+  serviceArea: string;
+}
+
+interface ManagerProfileRecord {
+  _id: ObjectId;
+  businessName?: string;
+  businessDescription?: string;
+  businessImage?: string;
+  businessAddress?: string;
+  contactNumber?: string;
+  serviceArea?: string;
+}
+
+function publicText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+async function attachPublicManagers<T extends { managerId: unknown }>(
+  items: T[],
+): Promise<Array<T & { manager: PublicManagerInfo | null }>> {
+  if (items.length === 0) {
+    return items.map((item) => ({ ...item, manager: null }));
+  }
+  const managerIds = [
+    ...new Set(
+      items
+        .map((item) => String(item.managerId ?? ""))
+        .filter((id) => /^[a-f\d]{24}$/i.test(id)),
+    ),
+  ];
+  const objectIds = managerIds.map((id) => new ObjectId(id));
+  const database = getAuthDatabase();
+  const [users, profiles] = await Promise.all([
+    database
+      .collection<AuthUserRecord>("user")
+      .find({ _id: { $in: objectIds } })
+      .project<{ _id: ObjectId; name?: string; image?: string | null }>({
+        name: 1,
+        image: 1,
+      })
+      .toArray(),
+    database
+      .collection<ManagerProfileRecord>("profile")
+      .find({ _id: { $in: objectIds } })
+      .project<ManagerProfileRecord>({
+        businessName: 1,
+        businessDescription: 1,
+        businessImage: 1,
+        businessAddress: 1,
+        contactNumber: 1,
+        serviceArea: 1,
+      })
+      .toArray(),
+  ]);
+  const usersById = new Map(users.map((user) => [user._id.toString(), user]));
+  const profilesById = new Map(
+    profiles.map((profile) => [profile._id.toString(), profile]),
+  );
+  return items.map((item) => {
+    const id = String(item.managerId ?? "");
+    const user = usersById.get(id);
+    const profile = profilesById.get(id);
+    if (!user && !profile) return { ...item, manager: null };
+    return {
+      ...item,
+      manager: {
+        id,
+        name: publicText(user?.name),
+        image: publicText(user?.image),
+        businessName: publicText(profile?.businessName),
+        businessDescription: publicText(profile?.businessDescription),
+        businessImage: publicText(profile?.businessImage),
+        businessAddress: publicText(profile?.businessAddress),
+        contactNumber: publicText(profile?.contactNumber),
+        serviceArea: publicText(profile?.serviceArea),
+      },
+    };
+  });
+}
 
 export const listQuerySchema = z
   .object({
@@ -86,7 +177,7 @@ packagesRouter.get("/", async (req, res, next) => {
       filter.categoryId = categoryRecord._id;
     }
 
-    const [items, total] = await Promise.all([
+    const [rawItems, total] = await Promise.all([
       CateringPackage.find(filter)
         .populate("categoryId", "name slug")
         .sort({ pricePerPerson: sort === "priceDesc" ? -1 : 1, _id: 1 })
@@ -95,6 +186,7 @@ packagesRouter.get("/", async (req, res, next) => {
         .lean(),
       CateringPackage.countDocuments(filter),
     ]);
+    const items = await attachPublicManagers(rawItems);
 
     res.json({
       success: true,
@@ -134,7 +226,8 @@ packagesRouter.get("/:id", async (req, res, next) => {
       return;
     }
 
-    res.json({ success: true, data: item });
+    const [enriched] = await attachPublicManagers([item]);
+    res.json({ success: true, data: enriched });
   } catch (error) {
     next(error);
   }

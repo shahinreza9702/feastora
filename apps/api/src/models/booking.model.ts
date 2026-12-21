@@ -119,6 +119,19 @@ const bookingSchema = new mongoose.Schema(
       paidAt: Date,
     },
     statusHistory: { type: [statusHistorySchema], default: [] },
+    issueStatus: {
+      type: String,
+      enum: ["OPEN", "RESOLVED"],
+      default: undefined,
+      index: true,
+    },
+    issueNote: { type: String, default: "", maxlength: 1000 },
+    issueReportedAt: Date,
+    issueResolvedAt: Date,
+    issueUpdatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
   },
   { timestamps: true, versionKey: false },
 );
@@ -126,6 +139,7 @@ const bookingSchema = new mongoose.Schema(
 bookingSchema.index({ bookingReference: 1 }, { unique: true });
 bookingSchema.index({ customerId: 1, createdAt: -1 });
 bookingSchema.index({ managerId: 1, createdAt: -1 });
+bookingSchema.index({ createdAt: 1 });
 bookingSchema.index({ managerId: 1, status: 1, "event.startsAt": 1 });
 bookingSchema.index({ status: 1, "event.startsAt": 1 });
 

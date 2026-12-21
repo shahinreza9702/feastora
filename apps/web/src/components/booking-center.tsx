@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   Search,
+  ShieldAlert,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,8 @@ import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useToast } from "@/components/toast-provider";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { useAuthSession } from "@/lib/use-auth-session";
 import {
@@ -44,6 +47,18 @@ const nextProgress: Partial<Record<EventProgressStatus, EventProgressStatus>> = 
   PREPARATION: "IN_PROGRESS",
   IN_PROGRESS: "COMPLETED",
 };
+
+interface BookingReview {
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+interface ReviewEligibility {
+  bookingId: string;
+  eligible: boolean;
+  review: BookingReview | null;
+}
 
 function collectionPath(role: AppRole): string {
   if (role === "ADMIN") return "/admin/bookings";
@@ -77,13 +92,30 @@ export function BookingCenter({
   bookingId?: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const { session, status, retry } = useAuthSession();
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [issueNote, setIssueNote] = useState("");
+  const [issueError, setIssueError] = useState("");
+  const [isUpdatingIssue, setIsUpdatingIssue] = useState(false);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [pagination, setPagination] = useState<BookingList["pagination"] | null>(
     null,
   );
   const [statusFilter, setStatusFilter] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("");
+  const [issueFilter, setIssueFilter] = useState("");
+  const [managerFilter, setManagerFilter] = useState("");
+  const [managers, setManagers] = useState<
+    Array<{ id: string; name: string; email: string }>
+  >([]);
+  const [reviewEligibility, setReviewEligibility] =
+    useState<ReviewEligibility | null>(null);
+  const [reviewRating, setReviewRating] = useState("5");
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState("");
@@ -105,6 +137,9 @@ export function BookingCenter({
     page,
     search,
     statusFilter,
+    paymentStatusFilter,
+    issueFilter,
+    managerFilter,
     fromDate,
     toDate,
     refreshKey,
@@ -128,6 +163,27 @@ export function BookingCenter({
   }, [role, router, session, status]);
 
   useEffect(() => {
+    if (role !== "ADMIN" || status !== "authenticated" || session?.user.role !== "ADMIN") {
+      return;
+    }
+    const controller = new AbortController();
+    void authenticatedApiJson<{
+      items: Array<{ id: string; name: string; email: string }>;
+    }>("/admin/users?role=MANAGER&page=1&pageSize=50", {
+      signal: controller.signal,
+    })
+      .then((result) => setManagers(result.items))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setErrorMessage(
+            error instanceof Error ? error.message : "Managers could not be loaded.",
+          );
+        }
+      });
+    return () => controller.abort();
+  }, [role, session, status]);
+
+  useEffect(() => {
     if (status !== "authenticated" || !session || session.user.role !== role) {
       return;
     }
@@ -141,7 +197,11 @@ export function BookingCenter({
             detailPath(role, bookingId),
             { signal: controller.signal },
           );
-          if (active) setBooking(result);
+          if (active) {
+            setBooking(result);
+            setIssueNote(result.issueNote ?? "");
+            setIssueError("");
+          }
         } else {
           const params = new URLSearchParams({
             page: String(page),
@@ -149,6 +209,9 @@ export function BookingCenter({
             sort: role === "MANAGER" ? "eventAsc" : "createdDesc",
           });
           if (statusFilter) params.set("status", statusFilter);
+          if (paymentStatusFilter) params.set("paymentStatus", paymentStatusFilter);
+          if (issueFilter) params.set("issue", issueFilter);
+          if (managerFilter) params.set("managerId", managerFilter);
           if (search) params.set("search", search);
           if (fromDate) params.set("from", fromDate);
           if (toDate) params.set("to", toDate);
@@ -182,6 +245,9 @@ export function BookingCenter({
     bookingId,
     loadKey,
     page,
+    issueFilter,
+    managerFilter,
+    paymentStatusFilter,
     refreshKey,
     role,
     search,
@@ -191,6 +257,97 @@ export function BookingCenter({
     fromDate,
     toDate,
   ]);
+
+  useEffect(() => {
+    if (
+      role !== "CUSTOMER" ||
+      status !== "authenticated" ||
+      !booking ||
+      booking.status !== "COMPLETED" ||
+      booking.payment.status !== "PAID"
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    void authenticatedApiJson<ReviewEligibility>(
+      `/reviews/booking/${encodeURIComponent(booking._id)}`,
+      { signal: controller.signal },
+    )
+      .then((result) =>
+        setReviewEligibility({ ...result, bookingId: booking._id }),
+      )
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setReviewError(
+            error instanceof Error ? error.message : "Review status could not be loaded.",
+          );
+        }
+      });
+    return () => controller.abort();
+  }, [booking, role, status]);
+
+  async function submitReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!booking) return;
+    setIsSubmittingReview(true);
+    setReviewError("");
+    try {
+      const result = await authenticatedApiJson<ReviewEligibility>("/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId: booking._id,
+          rating: Number(reviewRating),
+          comment: reviewComment,
+        }),
+      });
+      setReviewEligibility({ ...result, bookingId: booking._id });
+      setReviewComment("");
+      toast.success("Thanks! Your review has been published.");
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Review could not be submitted.";
+      setReviewError(message);
+      toast.error(message);
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  }
+
+  async function updateIssue(status: "OPEN" | "RESOLVED") {
+    if (!booking) return;
+    setIssueError("");
+    if (status === "OPEN" && issueNote.trim().length < 3) {
+      const message = "Describe the reported issue or fraud concern (at least 3 characters).";
+      setIssueError(message);
+      toast.error(message);
+      return;
+    }
+    setIsUpdatingIssue(true);
+    try {
+      const updated = await authenticatedApiJson<Booking>(
+        `/admin/bookings/${encodeURIComponent(booking._id)}/issue`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status, note: issueNote.trim() }),
+        },
+      );
+      setBooking(updated);
+      const message =
+        status === "RESOLVED"
+          ? "Issue marked as resolved."
+          : "Issue report saved and marked open.";
+      toast.success(message);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "The issue review could not be saved.";
+      setIssueError(message);
+      toast.error(message);
+    } finally {
+      setIsUpdatingIssue(false);
+    }
+  }
 
   async function performAction(
     action: "accept" | "reject" | "progress" | "cancel",
@@ -219,11 +376,22 @@ export function BookingCenter({
       });
       setBooking(updated);
       setNote("");
+      setCancelConfirmOpen(false);
       setRefreshKey((key) => key + 1);
+      const successMessage =
+        action === "accept"
+          ? "Booking confirmed. The customer has been notified."
+          : action === "reject"
+            ? "Booking request declined. The customer has been notified."
+            : action === "progress"
+              ? `Event progress updated to ${progressStatusLabels[updated.progressStatus].toLowerCase()}.`
+              : "Booking request cancelled.";
+      toast.success(successMessage);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "The booking could not be updated.",
-      );
+      const message =
+        error instanceof Error ? error.message : "The booking could not be updated.";
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
       setIsWorking(false);
     }
@@ -253,9 +421,10 @@ export function BookingCenter({
       );
       window.location.assign(result.redirectUrl);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Payment checkout could not be started.",
-      );
+      const message =
+        error instanceof Error ? error.message : "Payment checkout could not be started.";
+      setErrorMessage(message);
+      toast.error(message);
       setIsStartingPayment(false);
     }
   }
@@ -354,6 +523,72 @@ export function BookingCenter({
                 </div>
               </div>
 
+              {role === "ADMIN" ? (
+                <section className="booking-actions issue-review" aria-label="Reported issue review">
+                  <h2>
+                    <ShieldAlert aria-hidden="true" size={18} /> Issue and fraud review
+                  </h2>
+                  <p>
+                    Record a reported concern or fraud flag for this booking, or
+                    document how an existing issue was resolved.
+                  </p>
+                  <span
+                    className={`issue-review__status${
+                      booking.issueStatus === "OPEN"
+                        ? " issue-review__status--open"
+                        : booking.issueStatus === "RESOLVED"
+                          ? " issue-review__status--resolved"
+                          : ""
+                    }`}
+                  >
+                    {booking.issueStatus === "OPEN"
+                      ? "Issue open"
+                      : booking.issueStatus === "RESOLVED"
+                        ? "Issue resolved"
+                        : "No issue recorded"}
+                  </span>
+                  {booking.issueNote ? (
+                    <p className="issue-review__note">{booking.issueNote}</p>
+                  ) : null}
+                  <label className="booking-field">
+                    <span>
+                      Review note{" "}
+                      <small>Required when marking an issue open</small>
+                    </span>
+                    <textarea
+                      maxLength={1000}
+                      onChange={(event) => setIssueNote(event.target.value)}
+                      placeholder="Describe the reported issue, fraud concern, or resolution."
+                      rows={3}
+                      value={issueNote}
+                    />
+                  </label>
+                  {issueError ? (
+                    <p className="notice notice--error" role="alert">
+                      {issueError}
+                    </p>
+                  ) : null}
+                  <div className="issue-review__actions">
+                    <button
+                      className="button button--small"
+                      disabled={isUpdatingIssue}
+                      onClick={() => void updateIssue("OPEN")}
+                      type="button"
+                    >
+                      {isUpdatingIssue ? "Saving…" : "Mark issue open"}
+                    </button>
+                    <button
+                      className="button button--quiet button--small"
+                      disabled={isUpdatingIssue}
+                      onClick={() => void updateIssue("RESOLVED")}
+                      type="button"
+                    >
+                      Mark resolved
+                    </button>
+                  </div>
+                </section>
+              ) : null}
+
               {role !== "ADMIN" &&
               ((role === "CUSTOMER" && booking.status === "PENDING") ||
                 (role === "MANAGER" &&
@@ -437,7 +672,7 @@ export function BookingCenter({
                       <button
                         className="button button--quiet"
                         disabled={isWorking}
-                        onClick={() => void performAction("cancel")}
+                        onClick={() => setCancelConfirmOpen(true)}
                         type="button"
                       >
                         Cancel request
@@ -533,6 +768,59 @@ export function BookingCenter({
                   <Link href="/dashboard/customer/payments">payment history</Link>.
                 </p>
               ) : null}
+              {role === "CUSTOMER" &&
+              booking.status === "COMPLETED" &&
+              booking.payment.status === "PAID" ? (
+                <section className="booking-actions booking-review">
+                  <h2>Share your experience</h2>
+                  {reviewError ? (
+                    <p className="notice notice--error" role="alert">{reviewError}</p>
+                  ) : null}
+                  {!reviewEligibility || reviewEligibility.bookingId !== booking._id ? (
+                    <p className="notice" role="status">Checking review eligibility…</p>
+                  ) : reviewEligibility.review ? (
+                    <p className="notice" role="status">
+                      Thank you for your {reviewEligibility.review.rating}-star review.
+                    </p>
+                  ) : reviewEligibility.eligible ? (
+                    <form onSubmit={(event) => void submitReview(event)}>
+                      <label className="booking-field">
+                        <span>Rating</span>
+                        <select
+                          onChange={(event) => setReviewRating(event.target.value)}
+                          value={reviewRating}
+                        >
+                          {[5, 4, 3, 2, 1].map((rating) => (
+                            <option key={rating} value={rating}>{rating} stars</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="booking-field">
+                        <span>Your review</span>
+                        <textarea
+                          maxLength={500}
+                          minLength={5}
+                          onChange={(event) => setReviewComment(event.target.value)}
+                          required
+                          rows={4}
+                          value={reviewComment}
+                        />
+                      </label>
+                      <button
+                        className="button"
+                        disabled={isSubmittingReview}
+                        type="submit"
+                      >
+                        {isSubmittingReview ? "Submitting…" : "Submit review"}
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="booking-center__hint">
+                      Reviews are available after the payment has been validated.
+                    </p>
+                  )}
+                </section>
+              ) : null}
 
               <section className="booking-history">
                 <h2>Activity history</h2>
@@ -558,6 +846,25 @@ export function BookingCenter({
             </section>
           ) : null}
         </div>
+        <ConfirmDialog
+          busy={isWorking}
+          confirmLabel="Cancel request"
+          description={
+            <p>
+              Cancel the pending booking request for{" "}
+              {booking?.event.title ?? "this event"}? This cannot be undone, and
+              the assigned manager will no longer review it. You can submit a
+              new request later if you still need catering.
+            </p>
+          }
+          destructive
+          onClose={() => {
+            if (!isWorking) setCancelConfirmOpen(false);
+          }}
+          onConfirm={() => void performAction("cancel")}
+          open={cancelConfirmOpen}
+          title="Cancel this booking request?"
+        />
       </main>
     );
   }
@@ -612,6 +919,54 @@ export function BookingCenter({
             </label>
             {role === "ADMIN" ? (
               <>
+                <label className="filter-field">
+                  <span>Catering manager</span>
+                  <select
+                    onChange={(event) => {
+                      setPage(1);
+                      setManagerFilter(event.target.value);
+                    }}
+                    value={managerFilter}
+                  >
+                    <option value="">All managers</option>
+                    {managers.map((manager) => (
+                      <option key={manager.id} value={manager.id}>
+                        {manager.name || manager.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="filter-field">
+                  <span>Payment status</span>
+                  <select
+                    onChange={(event) => {
+                      setPage(1);
+                      setPaymentStatusFilter(event.target.value);
+                    }}
+                    value={paymentStatusFilter}
+                  >
+                    <option value="">All payment statuses</option>
+                    {["UNPAID", "PENDING", "PAID", "FAILED", "REFUNDED"].map((paymentStatus) => (
+                      <option key={paymentStatus} value={paymentStatus}>
+                        {paymentStatus}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="filter-field">
+                  <span>Reported issues</span>
+                  <select
+                    onChange={(event) => {
+                      setPage(1);
+                      setIssueFilter(event.target.value);
+                    }}
+                    value={issueFilter}
+                  >
+                    <option value="">All issue states</option>
+                    <option value="OPEN">Issue open</option>
+                    <option value="RESOLVED">Issue resolved</option>
+                  </select>
+                </label>
                 <label className="filter-field">
                   <span>Event from (UTC)</span>
                   <input
@@ -680,6 +1035,9 @@ export function BookingCenter({
                   {role === "ADMIN" ? (
                     <span className="booking-list-card__manager">
                       Manager: {item.manager?.name ?? "Unavailable"}
+                      {item.issueStatus
+                        ? ` · Issue: ${item.issueStatus === "OPEN" ? "Open" : "Resolved"}`
+                        : ""}
                     </span>
                   ) : null}
                   <ArrowRight aria-hidden="true" className="booking-list-card__arrow" size={18} />

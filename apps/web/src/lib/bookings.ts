@@ -55,6 +55,10 @@ export interface Booking {
   };
   cancellation?: { cancelledAt?: string; reason?: string };
   payment: { status: "UNPAID" | "PENDING" | "PAID" | "FAILED" | "REFUNDED" };
+  issueStatus?: "OPEN" | "RESOLVED";
+  issueNote?: string;
+  issueReportedAt?: string;
+  issueResolvedAt?: string;
   statusHistory: Array<{
     kind: "BOOKING_STATUS" | "EVENT_PROGRESS";
     previousValue: string | null;

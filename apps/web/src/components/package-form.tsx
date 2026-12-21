@@ -8,7 +8,9 @@ import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImageUploadField } from "@/components/image-upload-field";
+import { useToast } from "@/components/toast-provider";
 import { authenticatedApiFetch } from "@/lib/authenticated-api";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { dashboardApiJson } from "@/lib/dashboard";
@@ -136,7 +138,9 @@ export function PackageForm({
   packageId?: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const { session, status, retry } = useAuthSession();
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [form, setForm] = useState<PackageFormValues>(blankForm);
   const [menuItems, setMenuItems] = useState<MenuItemDraft[]>([]);
   const [categories, setCategories] = useState<PackageCategory[]>([]);
@@ -332,19 +336,24 @@ export function PackageForm({
       };
       if (!result.success) throw new Error(result.message ?? "Package could not be saved.");
       setIsDirty(false);
+      toast.success(packageId ? "Package updated." : "Package created.");
       router.push(root);
       router.refresh();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Package could not be saved.",
-      );
+      const message =
+        error instanceof Error ? error.message : "Package could not be saved.";
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
       setIsSaving(false);
     }
   }
 
   function cancelEdit() {
-    if (isDirty && !window.confirm("Discard your unsaved package changes?")) return;
+    if (isDirty) {
+      setDiscardOpen(true);
+      return;
+    }
     router.push(root);
   }
 
@@ -778,6 +787,20 @@ export function PackageForm({
           </div>
         </form>
       </div>
+      <ConfirmDialog
+        busy={isSaving}
+        confirmLabel="Discard changes"
+        description={<p>Any unsaved package edits, menu items, or images will be lost.</p>}
+        destructive
+        onClose={() => setDiscardOpen(false)}
+        onConfirm={() => {
+          setDiscardOpen(false);
+          setIsDirty(false);
+          router.push(root);
+        }}
+        open={discardOpen}
+        title="Discard your unsaved changes?"
+      />
     </main>
   );
 }

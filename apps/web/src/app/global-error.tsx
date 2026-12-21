@@ -1,0 +1,104 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect } from "react";
+
+export default function GlobalError({
+  error,
+  reset,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+}) {
+  useEffect(() => {
+    console.error("Unexpected application error", {
+      message: error.message,
+      digest: error.digest,
+    });
+  }, [error]);
+
+  return (
+    <html lang="en">
+      <body
+        style={{
+          margin: 0,
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          padding: "32px",
+          background: "#f7f5ef",
+          color: "#1f2a24",
+          fontFamily: "system-ui, sans-serif",
+          textAlign: "center",
+        }}
+      >
+        <main style={{ maxWidth: 520 }}>
+          <p
+            style={{
+              margin: 0,
+              fontSize: 11,
+              fontWeight: 700,
+              letterSpacing: "1.4px",
+              textTransform: "uppercase",
+              color: "#9c7946",
+            }}
+          >
+            A small pause
+          </p>
+          <h1
+            style={{
+              margin: "12px 0",
+              fontFamily: "Georgia, serif",
+              fontWeight: 400,
+              fontSize: "clamp(32px, 6vw, 48px)",
+              lineHeight: 1.05,
+              color: "#183f32",
+            }}
+          >
+            That didn’t go as planned.
+          </h1>
+          <p style={{ margin: "0 0 22px", fontSize: 14, lineHeight: 1.7, color: "#5c665f" }}>
+            An unexpected error interrupted this page. Try again, or return to
+            the CaterPro homepage.
+          </p>
+          <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+            <button
+              onClick={reset}
+              style={{
+                minHeight: 44,
+                padding: "0 20px",
+                border: "1px solid #183f32",
+                borderRadius: 3,
+                background: "#183f32",
+                color: "white",
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+              type="button"
+            >
+              Try again
+            </button>
+            <Link
+              href="/"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 44,
+                padding: "0 20px",
+                border: "1px solid #183f32",
+                borderRadius: 3,
+                color: "#183f32",
+                fontSize: 13,
+                fontWeight: 600,
+                textDecoration: "none",
+              }}
+            >
+              Return to Homepage
+            </Link>
+          </div>
+        </main>
+      </body>
+    </html>
+  );
+}

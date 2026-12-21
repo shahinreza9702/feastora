@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/config/environment.test.ts src/scripts/initial-admin-assignment.test.ts src/modules/ai/ai-assistant.test.ts src/modules/dashboard/dashboard.test.ts src/modules/media/imgbb.service.test.ts src/modules/media/media.routes.test.ts src/modules/packages/packages.routes.test.ts src/modules/bookings/booking-workflow.test.ts src/modules/payments/payment-workflow.test.ts src/modules/payments/payments.routes.test.ts src/auth/auth.integration.test.ts src/utils/slug.test.ts",
+    "test": "node --import tsx --test src/config/environment.test.ts src/scripts/initial-admin-assignment.test.ts src/modules/ai/ai-assistant.test.ts src/modules/dashboard/dashboard.test.ts src/modules/media/imgbb.service.test.ts src/modules/media/media.routes.test.ts src/modules/packages/packages.routes.test.ts src/modules/bookings/booking-workflow.test.ts src/modules/contact/contact.routes.test.ts src/modules/payments/payment-workflow.test.ts src/modules/payments/payments.routes.test.ts src/modules/reviews/reviews.routes.test.ts src/modules/notifications/notifications.routes.test.ts src/auth/auth.integration.test.ts src/utils/slug.test.ts",
     "auth:promote-admin": "tsx src/scripts/promote-admin.ts"
   },
   "keywords": [

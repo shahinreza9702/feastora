@@ -4,41 +4,64 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, UtensilsCrossed } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { authClient, dashboardPathForRole } from "@/lib/auth-client";
+import { useToast } from "@/components/toast-provider";
+import {
+  authClient,
+  dashboardPathForRole,
+  isAppRole,
+} from "@/lib/auth-client";
 import { imageBackground } from "@/lib/packages";
 import { useAuthSession } from "@/lib/use-auth-session";
 
+const navigation = [
+  { href: "/", label: "Home" },
+  { href: "/packages", label: "Catering Services" },
+  { href: "/about", label: "About Us" },
+  { href: "/contact", label: "Contact" },
+];
+
 export function SiteHeader() {
   const router = useRouter();
+  const toast = useToast();
   const { session, status, retry } = useAuthSession();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [signOutError, setSignOutError] = useState("");
 
   async function signOut() {
-    setSignOutError("");
     try {
       const { error } = await authClient.signOut();
       if (error) {
-        setSignOutError(error.message ?? "Sign out failed");
+        toast.error(error.message ?? "Sign out failed. Please try again.");
         return;
       }
+      setMobileOpen(false);
+      toast.success("You have been signed out.");
       router.replace("/");
+      router.refresh();
     } catch (error) {
-      setSignOutError(
-        error instanceof Error ? error.message : "Sign out failed",
+      toast.error(
+        error instanceof Error ? error.message : "Sign out failed. Please try again.",
       );
     }
   }
 
   const accountLinks =
     status === "loading" ? (
-      <span className="site-account__checking" role="status">Checking account…</span>
+      <span className="site-account__checking" role="status">
+        Checking account…
+      </span>
     ) : status === "error" ? (
       <button className="site-account__login" onClick={retry} type="button">
         Retry account check
       </button>
     ) : status === "authenticated" && session ? (
-      session.user.role === "CUSTOMER" ? (
+      <>
+        <Link
+          className="site-account__dashboard"
+          href={dashboardPathForRole(session.user.role)}
+          onClick={() => setMobileOpen(false)}
+        >
+          Dashboard
+        </Link>
         <details className="site-account-menu">
           <summary>
             <span className="site-account-menu__avatar">
@@ -52,35 +75,40 @@ export function SiteHeader() {
                 session.user.name.trim().charAt(0).toUpperCase() || "C"
               )}
             </span>
-            <span>{session.user.name}</span>
+            <span className="site-account-menu__name">{session.user.name}</span>
             <ChevronDown aria-hidden="true" size={14} />
           </summary>
           <div className="site-account-menu__content">
-            <Link href="/dashboard/customer" onClick={() => setMobileOpen(false)}>My dashboard</Link>
-            <Link href="/dashboard/customer/bookings" onClick={() => setMobileOpen(false)}>My bookings</Link>
-            <Link href="/dashboard/customer/payments" onClick={() => setMobileOpen(false)}>Payments</Link>
-            <Link href="/dashboard/customer/profile" onClick={() => setMobileOpen(false)}>Profile</Link>
-            <button onClick={() => { setMobileOpen(false); void signOut(); }} type="button">Sign out</button>
+            <Link
+              href={dashboardPathForRole(session.user.role)}
+              onClick={() => setMobileOpen(false)}
+            >
+              Dashboard
+            </Link>
+            <Link
+              href={
+                isAppRole(session.user.role)
+                  ? `/dashboard/${session.user.role.toLowerCase()}/profile`
+                  : "/unauthorized"
+              }
+              onClick={() => setMobileOpen(false)}
+            >
+              Profile
+            </Link>
+            <button onClick={() => void signOut()} type="button">
+              Logout
+            </button>
           </div>
         </details>
-      ) : (
-        <>
-          <Link
-            className="site-account__dashboard"
-            href={dashboardPathForRole(session.user.role)}
-            onClick={() => setMobileOpen(false)}
-          >
-            {session.user.role === "ADMIN" ? "Admin panel" : "Manager panel"}
-          </Link>
-          <button className="site-account__signout" onClick={() => { setMobileOpen(false); void signOut(); }} type="button">
-            Sign out
-          </button>
-        </>
-      )
+      </>
     ) : (
       <>
-        <Link className="site-account__login" href="/login">Sign in</Link>
-        <Link className="button button--small" href="/register">Create account</Link>
+        <Link className="site-account__login" href="/login">
+          Login
+        </Link>
+        <Link className="button button--small" href="/register">
+          Register
+        </Link>
       </>
     );
 
@@ -90,14 +118,19 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="site-header__inner">
         <Link className="brand" href="/" aria-label="CaterPro home">
-          <span className="brand__mark"><UtensilsCrossed size={19} /></span>
-          <span>Cater<span className="brand__accent">Pro</span></span>
+          <span className="brand__mark">
+            <UtensilsCrossed size={19} />
+          </span>
+          <span>
+            Cater<span className="brand__accent">Pro</span>
+          </span>
         </Link>
         <nav className="site-nav" aria-label="Main navigation">
-          <Link href="/">Home</Link>
-          <Link href="/packages">Packages</Link>
-          <Link href="/about">About</Link>
-          <Link href="/contact">Contact</Link>
+          {navigation.map((item) => (
+            <Link href={item.href} key={item.href}>
+              {item.label}
+            </Link>
+          ))}
           <div className="site-account">{accountLinks}</div>
         </nav>
         <button
@@ -107,21 +140,21 @@ export function SiteHeader() {
           onClick={() => setMobileOpen((open) => !open)}
           type="button"
         >
-          <span /><span /><span />
+          <span />
+          <span />
+          <span />
         </button>
         {mobileOpen ? (
           <nav aria-label="Mobile navigation" className="mobile-nav-panel">
-            <Link href="/" onClick={closeMobileNavigation}>Home</Link>
-            <Link href="/packages" onClick={closeMobileNavigation}>Packages</Link>
-            <Link href="/about" onClick={closeMobileNavigation}>About</Link>
-            <Link href="/contact" onClick={closeMobileNavigation}>Contact</Link>
+            {navigation.map((item) => (
+              <Link href={item.href} key={item.href} onClick={closeMobileNavigation}>
+                {item.label}
+              </Link>
+            ))}
             <div className="mobile-nav__account">{accountLinks}</div>
           </nav>
         ) : null}
       </div>
-      {signOutError ? (
-        <p className="site-header__error" role="alert">{signOutError}</p>
-      ) : null}
     </header>
   );
 }

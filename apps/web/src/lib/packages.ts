@@ -8,6 +8,18 @@ export type PackageCategory = {
   image?: string;
 };
 
+export type PublicManagerInfo = {
+  id: string;
+  name: string;
+  image: string;
+  businessName: string;
+  businessDescription: string;
+  businessImage: string;
+  businessAddress: string;
+  contactNumber: string;
+  serviceArea: string;
+};
+
 export type CateringPackage = {
   _id: string;
   slug: string;
@@ -18,6 +30,9 @@ export type CateringPackage = {
   gallery?: string[];
   pricePerPerson: number;
   minimumGuests: number;
+  additionalInfo?: string;
+  managerId?: string;
+  manager?: PublicManagerInfo | null;
   menuItems: Array<{
     name: string;
     foodCategory: string;

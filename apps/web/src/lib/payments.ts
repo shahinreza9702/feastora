@@ -71,9 +71,13 @@ export async function paymentApiJson<T>(
 }
 
 export const paymentStatusLabels: Record<PaymentStatus, string> = {
-  INITIATED: "Starting checkout",
-  PENDING: "Verification pending",
-  SUCCESS: "Paid",
+  INITIATED: "Initiated",
+  PENDING: "Pending",
+  SUCCESS: "Successful",
   FAILED: "Failed",
   CANCELLED: "Cancelled",
 };
+
+export function paymentStatusLabel(status: string): string {
+  return paymentStatusLabels[status as PaymentStatus] ?? status;
+}

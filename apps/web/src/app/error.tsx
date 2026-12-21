@@ -21,7 +21,7 @@ export default function ErrorPage({
       <p>Please try again. If the problem continues, come back to the home page.</p>
       <div className="error-actions">
         <button className="button" onClick={reset}>Try again</button>
-        <Link className="button button--quiet" href="/">Home</Link>
+        <Link className="button button--quiet" href="/">Return to Homepage</Link>
       </div>
     </main>
   );

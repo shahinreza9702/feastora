@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
+import { useToast } from "@/components/toast-provider";
 import { GoogleSignIn } from "@/components/google-sign-in";
 import {
   AuthSessionLoading,
@@ -29,6 +30,17 @@ const registrationSchema = z
       .regex(/[0-9]/, "Password needs a number")
       .regex(/[^A-Za-z0-9]/, "Password needs a symbol"),
     confirmPassword: z.string(),
+    phone: z
+      .string()
+      .trim()
+      .min(7, "Enter a valid contact phone number")
+      .max(25, "Contact phone must be at most 25 characters")
+      .regex(/^[+0-9().\-\s]+$/, "Enter a valid contact phone number"),
+    address: z
+      .string()
+      .trim()
+      .min(5, "Enter your contact address")
+      .max(250, "Address must be at most 250 characters"),
   })
   .refine((value) => value.password === value.confirmPassword, {
     path: ["confirmPassword"],
@@ -41,10 +53,13 @@ interface AuthFormProps {
 
 export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter();
+  const toast = useToast();
   const { session, status: sessionStatus, retry: retrySession } =
     useAuthSession();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -77,9 +92,13 @@ export function AuthForm({ mode }: AuthFormProps) {
         email,
         password,
         confirmPassword,
+        phone,
+        address,
       });
       if (!parsed.success) {
-        setErrorMessage(parsed.error.issues[0]?.message ?? "Check your details");
+        const message = parsed.error.issues[0]?.message ?? "Check your details";
+        setErrorMessage(message);
+        toast.error(message);
         return;
       }
     } else {
@@ -87,7 +106,9 @@ export function AuthForm({ mode }: AuthFormProps) {
         .object({ email: emailSchema, password: z.string().min(1) })
         .safeParse({ email, password });
       if (!parsed.success) {
-        setErrorMessage(parsed.error.issues[0]?.message ?? "Check your details");
+        const message = parsed.error.issues[0]?.message ?? "Check your details";
+        setErrorMessage(message);
+        toast.error(message);
         return;
       }
     }
@@ -99,14 +120,17 @@ export function AuthForm({ mode }: AuthFormProps) {
         currentOrigin: window.location.origin,
         isProduction: process.env.NODE_ENV === "production",
       });
+      const signUpPayload = {
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        phone: phone.trim(),
+        address: address.trim(),
+        callbackURL: redirect.callbackURL,
+      };
       const result =
         mode === "register"
-          ? await authClient.signUp.email({
-              name: name.trim(),
-              email: email.trim(),
-              password,
-              callbackURL: redirect.callbackURL,
-            })
+          ? await authClient.signUp.email(signUpPayload)
           : await authClient.signIn.email({
               email: email.trim(),
               password,
@@ -114,10 +138,17 @@ export function AuthForm({ mode }: AuthFormProps) {
             });
 
       if (result.error) {
-        setErrorMessage(result.error.message ?? "Authentication failed");
+        const message = result.error.message ?? "Authentication failed";
+        setErrorMessage(message);
+        toast.error(message);
         return;
       }
       if (result.data?.user) {
+        toast.success(
+          mode === "register"
+            ? "Account created. Welcome to CaterPro."
+            : "Signed in successfully.",
+        );
         router.replace(
           authSuccessPath(
             result.data.user.role,
@@ -126,12 +157,15 @@ export function AuthForm({ mode }: AuthFormProps) {
           ),
         );
       } else {
-        setErrorMessage("Authentication did not return a user session");
+        const message = "Authentication did not return a user session";
+        setErrorMessage(message);
+        toast.error(message);
       }
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Unable to complete sign-in",
-      );
+      const message =
+        error instanceof Error ? error.message : "Unable to complete sign-in";
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -215,17 +249,44 @@ export function AuthForm({ mode }: AuthFormProps) {
             </div>
           ) : null}
           {mode === "register" ? (
-            <label className="auth-field" htmlFor="name">
-              <span>Full name</span>
-              <input
-                autoComplete="name"
-                id="name"
-                maxLength={80}
-                onChange={(event) => setName(event.target.value)}
-                required
-                value={name}
-              />
-            </label>
+            <>
+              <label className="auth-field" htmlFor="name">
+                <span>Full name</span>
+                <input
+                  autoComplete="name"
+                  id="name"
+                  maxLength={80}
+                  onChange={(event) => setName(event.target.value)}
+                  required
+                  value={name}
+                />
+              </label>
+              <label className="auth-field" htmlFor="phone">
+                <span>Phone number</span>
+                <input
+                  autoComplete="tel"
+                  id="phone"
+                  maxLength={25}
+                  minLength={7}
+                  onChange={(event) => setPhone(event.target.value)}
+                  required
+                  type="tel"
+                  value={phone}
+                />
+              </label>
+              <label className="auth-field" htmlFor="address">
+                <span>Contact address</span>
+                <input
+                  autoComplete="street-address"
+                  id="address"
+                  maxLength={250}
+                  minLength={5}
+                  onChange={(event) => setAddress(event.target.value)}
+                  required
+                  value={address}
+                />
+              </label>
+            </>
           ) : null}
           <label className="auth-field" htmlFor="email">
             <span>Email address</span>

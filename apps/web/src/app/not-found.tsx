@@ -12,7 +12,7 @@ export default function NotFound() {
       <span className="eyebrow">Nothing on the table</span>
       <h1>We can’t find that page.</h1>
       <p>The link may be old, or the page may have moved. Let’s find another way.</p>
-      <Link className="button" href="/">Back to CaterPro</Link>
+      <Link className="button" href="/">Return to Homepage</Link>
     </main>
   );
 }

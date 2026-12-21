@@ -1,9 +1,11 @@
+import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { decodeJwt } from "jose";
 import { ObjectId } from "mongodb";
+import mongoose from "mongoose";
 import app from "../app.ts";
 import {
   closeAuthDatabase,
@@ -16,6 +18,62 @@ import { connectToDatabase, disconnectFromDatabase } from "../config/database.ts
 import { validateApiEnvironment } from "../config/environment.ts";
 
 const isolatedMongoUri = process.env.AUTH_TEST_MONGODB_URI;
+
+interface MongoDatabaseTarget {
+  host: string;
+  database: string;
+}
+
+function getMongoDatabaseTarget(uri: string): MongoDatabaseTarget | null {
+  try {
+    const parsed = new URL(uri);
+    if (
+      (parsed.protocol !== "mongodb:" && parsed.protocol !== "mongodb+srv:") ||
+      !parsed.host
+    ) {
+      return null;
+    }
+    const database = decodeURIComponent(
+      parsed.pathname.replace(/^\/+/, "").split("/")[0] ?? "",
+    );
+    if (!database) return null;
+    return { host: parsed.host.toLowerCase(), database };
+  } catch {
+    return null;
+  }
+}
+
+function isolatedMongoConfigurationIssue(
+  testUri: string | undefined,
+  applicationUri: string | undefined,
+): string | undefined {
+  if (!testUri?.trim()) {
+    return "Set AUTH_TEST_MONGODB_URI to a dedicated isolated test database";
+  }
+
+  const testTarget = getMongoDatabaseTarget(testUri);
+  if (!testTarget) {
+    return "AUTH_TEST_MONGODB_URI must be a valid MongoDB URI with a database name";
+  }
+  if (!testTarget.database.endsWith("_test")) {
+    return "AUTH_TEST_MONGODB_URI must use a database name ending in _test";
+  }
+
+  if (applicationUri?.trim()) {
+    const applicationTarget = getMongoDatabaseTarget(applicationUri);
+    if (!applicationTarget) {
+      return "MONGODB_URI must be valid to verify authentication test isolation";
+    }
+    if (
+      testTarget.host === applicationTarget.host &&
+      testTarget.database === applicationTarget.database
+    ) {
+      return "AUTH_TEST_MONGODB_URI must not target the application database";
+    }
+  }
+
+  return undefined;
+}
 
 interface AuthUser {
   id: string;
@@ -126,17 +184,48 @@ test("API startup reports missing required environment variable names", () => {
   }
 });
 
+test("authentication test database must be isolated from the application database", () => {
+  assert.match(
+    isolatedMongoConfigurationIssue(undefined, undefined) ?? "",
+    /Set AUTH_TEST_MONGODB_URI/,
+  );
+  assert.match(
+    isolatedMongoConfigurationIssue(
+      "mongodb://localhost:27017/caterpro",
+      "mongodb://localhost:27017/caterpro",
+    ) ?? "",
+    /must use a database name ending in _test/,
+  );
+  assert.match(
+    isolatedMongoConfigurationIssue(
+      "mongodb://localhost:27017/caterpro_test",
+      "mongodb://localhost:27017/caterpro_test",
+    ) ?? "",
+    /must not target the application database/,
+  );
+  assert.equal(
+    isolatedMongoConfigurationIssue(
+      "mongodb://localhost:27017/caterpro_auth_test",
+      "mongodb://localhost:27017/caterpro",
+    ),
+    undefined,
+  );
+});
+
+const authTestConfigurationIssue = isolatedMongoConfigurationIssue(
+  isolatedMongoUri,
+  process.env.MONGODB_URI,
+);
+
 test(
   "email auth, JWT verification, role protection, role changes, and logout",
-  { skip: !isolatedMongoUri && "Set AUTH_TEST_MONGODB_URI to an isolated test database" },
+  { skip: authTestConfigurationIssue },
   async (context) => {
-    if (!isolatedMongoUri) return;
+    if (!isolatedMongoUri || authTestConfigurationIssue) return;
 
-    const databaseName = decodeURIComponent(
-      new URL(isolatedMongoUri).pathname.replace(/^\/+/, "").split("/")[0] ?? "",
-    );
+    const testTarget = getMongoDatabaseTarget(isolatedMongoUri);
     assert.ok(
-      databaseName.endsWith("_test"),
+      testTarget?.database.endsWith("_test"),
       "AUTH_TEST_MONGODB_URI must use a dedicated database ending in _test",
     );
 
@@ -192,6 +281,7 @@ test(
               .deleteMany({ userId: { $in: ids } }),
           ]);
         }
+        await getAuthDatabase().collection("jwks").deleteMany({});
       } finally {
         try {
           await closeAuthDatabase();
@@ -206,6 +296,12 @@ test(
     });
 
     await connectToDatabase();
+    const authTestDatabase = mongoose.connection.db;
+    if (!authTestDatabase) {
+      throw new Error("The isolated authentication test database is unavailable");
+    }
+    // Each run uses a fresh auth secret, so persisted encrypted test keys cannot be reused.
+    await authTestDatabase.collection("jwks").deleteMany({});
 
     async function request(
       path: string,
@@ -246,29 +342,50 @@ test(
         name: "Weak Password",
         email: emails[2],
         password: weakPassword,
+        phone: "+8801711111111",
+        address: "12 Test Road, Dhaka",
       },
     });
     assert.equal(weakSignup.ok, false, "weak passwords must be rejected");
+
+    const roleEscalationSignup = await request("/api/auth/sign-up/email", {
+      body: {
+        name: "Auth Test",
+        email: emails[0],
+        password: testPassword,
+        phone: "+8801711111111",
+        address: "12 Test Road, Dhaka",
+        role: "ADMIN",
+      },
+    });
+    assert.equal(
+      roleEscalationSignup.status,
+      400,
+      "public signup must reject a client-supplied role",
+    );
 
     const signup = await request("/api/auth/sign-up/email", {
       body: {
         name: "Auth Test",
         email: emails[0],
         password: testPassword,
-        role: "ADMIN",
+        phone: "+8801711111111",
+        address: "12 Test Road, Dhaka",
       },
     });
     assert.equal(signup.status, 200);
     const signupResult = (await signup.json()) as AuthResponse;
     const customer = getUser(signupResult);
     assert.equal(customer.role, "CUSTOMER", "public signup cannot set a role");
-    const customerCookie = sessionCookie(signup);
+    sessionCookie(signup);
 
     const duplicateSignup = await request("/api/auth/sign-up/email", {
       body: {
         name: "Duplicate User",
         email: emails[0],
         password: testPassword,
+        phone: "+8801711111111",
+        address: "12 Test Road, Dhaka",
       },
     });
     assert.equal(duplicateSignup.ok, false, "duplicate accounts must be rejected");
@@ -277,6 +394,12 @@ test(
       body: { email: emails[0], password: invalidPassword },
     });
     assert.equal(invalidLogin.ok, false, "invalid credentials must be rejected");
+
+    const login = await request("/api/auth/sign-in/email", {
+      body: { email: emails[0], password: testPassword },
+    });
+    assert.equal(login.status, 200);
+    const customerCookie = sessionCookie(login);
 
     const customerTokenResponse = await request("/api/auth/token", {
       cookie: customerCookie,
@@ -303,6 +426,33 @@ test(
       (await request("/api/customer/me", { token: customerToken })).status,
       200,
     );
+    const customerProfileUpdate = await request("/api/profile", {
+      method: "PATCH",
+      body: { name: "Updated Customer", phone: "+8801712345678" },
+      token: customerToken,
+    });
+    assert.equal(customerProfileUpdate.status, 200);
+    const customerProfile = (
+      (await customerProfileUpdate.json()) as {
+        data: { name: string; phone: string };
+      }
+    ).data;
+    assert.equal(customerProfile.name, "Updated Customer");
+    assert.equal(customerProfile.phone, "+8801712345678");
+    assert.equal(
+      (
+        await request("/api/profile", {
+          method: "PATCH",
+          body: {
+            name: "Customer",
+            phone: "+8801712345678",
+            businessName: "Not allowed",
+          },
+          token: customerToken,
+        })
+      ).status,
+      400,
+    );
     assert.equal(
       (await request("/api/manager/me", { token: customerToken })).status,
       403,
@@ -327,6 +477,8 @@ test(
         name: "Manager Test",
         email: emails[1],
         password: testPassword,
+        phone: "+8801811111111",
+        address: "45 Manager Avenue, Dhaka",
       },
     });
     assert.equal(managerSignup.status, 200);
@@ -368,6 +520,52 @@ test(
     const managerToken = (
       (await managerTokenResponse.json()) as { token: string }
     ).token;
+    const managerProfileUpdate = await request("/api/profile", {
+      method: "PATCH",
+      body: {
+        name: "Updated Manager",
+        phone: "+8801812345678",
+        businessName: "Garden Catering",
+        serviceArea: "Dhaka",
+      },
+      token: managerToken,
+    });
+    assert.equal(managerProfileUpdate.status, 200);
+    const managerProfile = (
+      (await managerProfileUpdate.json()) as {
+        data: { name: string; phone: string; businessName: string; serviceArea: string };
+      }
+    ).data;
+    assert.equal(managerProfile.name, "Updated Manager");
+    assert.equal(managerProfile.businessName, "Garden Catering");
+    assert.equal(managerProfile.serviceArea, "Dhaka");
+    assert.equal(
+      (await request("/api/manager/me", { token: managerToken })).status,
+      200,
+    );
+    const disableManager = await request(
+      `/api/admin/users/${manager.id}/status`,
+      {
+        method: "PATCH",
+        body: { active: false },
+        token: adminToken,
+      },
+    );
+    assert.equal(disableManager.status, 200);
+    assert.equal(
+      (await request("/api/manager/me", { token: managerToken })).status,
+      403,
+      "disabled accounts cannot use existing API tokens",
+    );
+    const enableManager = await request(
+      `/api/admin/users/${manager.id}/status`,
+      {
+        method: "PATCH",
+        body: { active: true },
+        token: adminToken,
+      },
+    );
+    assert.equal(enableManager.status, 200);
     assert.equal(
       (await request("/api/manager/me", { token: managerToken })).status,
       200,

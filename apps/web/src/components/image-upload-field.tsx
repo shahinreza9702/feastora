@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useId, useState, type CSSProperties } from "react";
+import { useToast } from "@/components/toast-provider";
 import { authenticatedApiFetch } from "@/lib/authenticated-api";
 
-type UploadResourceType = "package" | "category";
+type UploadResourceType = "package" | "category" | "profile" | "business";
 
 interface ImageUploadResponse {
   success?: boolean;
@@ -31,6 +32,7 @@ export function ImageUploadField({
   onChange: (url: string) => void;
 }) {
   const inputId = useId();
+  const toast = useToast();
   const [previewUrl, setPreviewUrl] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -46,10 +48,12 @@ export function ImageUploadField({
     setNotice("");
     if (!allowedImageTypes.has(file.type)) {
       setErrorMessage("Use a JPEG, PNG, GIF, or WebP image.");
+      toast.error("Use a JPEG, PNG, GIF, or WebP image.");
       return;
     }
     if (file.size > maxImageFileSize) {
       setErrorMessage("Image files must be 5 MB or smaller.");
+      toast.error("Image files must be 5 MB or smaller.");
       return;
     }
     setPreviewUrl(URL.createObjectURL(file));
@@ -69,10 +73,12 @@ export function ImageUploadField({
       }
       onChange(result.data.url);
       setNotice("Image uploaded. Save the form to apply it.");
+      toast.success("Image uploaded. Save the form to apply it.");
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "The image could not be uploaded.",
-      );
+      const message =
+        error instanceof Error ? error.message : "The image could not be uploaded.";
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
       setIsUploading(false);
     }

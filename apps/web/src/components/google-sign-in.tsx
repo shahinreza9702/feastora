@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useToast } from "@/components/toast-provider";
 import { authClient } from "@/lib/auth-client";
 import { authRedirectContext } from "@/lib/auth-redirect";
 
@@ -22,6 +23,7 @@ export function GoogleSignIn({
   onBusyChange,
   onError,
 }: GoogleSignInProps) {
+  const toast = useToast();
   const [config, setConfig] = useState<GoogleConfig | null>(null);
   const [configError, setConfigError] = useState(false);
 
@@ -73,13 +75,16 @@ export function GoogleSignIn({
         callbackURL: redirect.callbackURL,
       });
       if (error) {
-        onError(error.message ?? "Google sign-in failed");
+        const message = error.message ?? "Google sign-in failed";
+        onError(message);
+        toast.error(message);
         onBusyChange(false);
       }
     } catch (error) {
-      onError(
-        error instanceof Error ? error.message : "Google sign-in failed",
-      );
+      const message =
+        error instanceof Error ? error.message : "Google sign-in failed";
+      onError(message);
+      toast.error(message);
       onBusyChange(false);
     }
   }

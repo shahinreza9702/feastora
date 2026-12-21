@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PaymentCenter } from "@/components/payment-center";
+import { PaymentsOverviewCenter } from "@/components/payments-overview-center";
 
 export default async function PaymentsPage({
   params,
@@ -9,7 +10,7 @@ export default async function PaymentsPage({
   const { role } = await params;
   if (role !== "customer" && role !== "manager" && role !== "admin") notFound();
 
-  const paymentRole =
-    role === "admin" ? "ADMIN" : role === "manager" ? "MANAGER" : "CUSTOMER";
-  return <PaymentCenter role={paymentRole} />;
+  if (role === "admin") return <PaymentsOverviewCenter role="ADMIN" />;
+  if (role === "manager") return <PaymentsOverviewCenter role="MANAGER" />;
+  return <PaymentCenter role="CUSTOMER" />;
 }

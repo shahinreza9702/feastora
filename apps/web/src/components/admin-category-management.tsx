@@ -8,7 +8,9 @@ import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImageUploadField } from "@/components/image-upload-field";
+import { useToast } from "@/components/toast-provider";
 import { authenticatedApiFetch } from "@/lib/authenticated-api";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { dashboardApiJson } from "@/lib/dashboard";
@@ -32,7 +34,10 @@ const blankCategory = { name: "", description: "", image: "" };
 
 export function AdminCategoryManagement() {
   const router = useRouter();
+  const toast = useToast();
   const { session, status, retry } = useAuthSession();
+  const [statusTarget, setStatusTarget] = useState<CategoryRecord | null>(null);
+  const [isChangingStatus, setIsChangingStatus] = useState(false);
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [form, setForm] = useState(blankCategory);
   const [editingId, setEditingId] = useState("");
@@ -120,9 +125,37 @@ export function AdminCategoryManagement() {
 
   async function saveCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsSaving(true);
     setErrorMessage("");
     setNotice("");
+    const name = form.name.trim();
+    const description = form.description.trim();
+    const image = form.image.trim();
+    if (name.length < 2 || name.length > 80) {
+      const message = "Category name must be between 2 and 80 characters.";
+      setErrorMessage(message);
+      toast.error(message);
+      return;
+    }
+    if (description.length > 500) {
+      const message = "Category description must be at most 500 characters.";
+      setErrorMessage(message);
+      toast.error(message);
+      return;
+    }
+    if (image) {
+      try {
+        const parsedUrl = new URL(image);
+        if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
+          throw new Error("bad protocol");
+        }
+      } catch {
+        const message = "Enter a valid category image URL or upload an image.";
+        setErrorMessage(message);
+        toast.error(message);
+        return;
+      }
+    }
+    setIsSaving(true);
     try {
       const response = await authenticatedApiFetch(
         `/admin/categories${editingId ? `/${encodeURIComponent(editingId)}` : ""}`,
@@ -130,10 +163,9 @@ export function AdminCategoryManagement() {
           method: editingId ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            ...form,
-            name: form.name.trim(),
-            description: form.description.trim(),
-            image: form.image.trim(),
+            name,
+            description,
+            image,
           }),
         },
       );
@@ -142,28 +174,38 @@ export function AdminCategoryManagement() {
         message?: string;
       };
       if (!result.success) throw new Error(result.message ?? "Category could not be saved.");
-      setNotice(editingId ? "Category updated." : "Category created.");
+      const successMessage = editingId ? "Category updated." : "Category created.";
+      setNotice(successMessage);
+      toast.success(successMessage);
       resetForm();
       setRefreshKey((value) => value + 1);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Category could not be saved.",
-      );
+      const message =
+        error instanceof Error ? error.message : "Category could not be saved.";
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
       setIsSaving(false);
     }
   }
 
-  async function setCategoryStatus(category: CategoryRecord, isActive: boolean) {
-    if (!isActive && !window.confirm(`Deactivate "${category.name}"?`)) return;
+  async function changeCategoryStatus(category: CategoryRecord, isActive: boolean) {
+    setIsChangingStatus(true);
     setErrorMessage("");
     setNotice("");
     try {
       if (!isActive) {
-        await authenticatedApiFetch(
+        const response = await authenticatedApiFetch(
           `/admin/categories/${encodeURIComponent(category._id)}`,
           { method: "DELETE" },
         );
+        const result = (await response.json()) as {
+          success?: boolean;
+          message?: string;
+        };
+        if (!result.success) {
+          throw new Error(result.message ?? "Category status could not be changed.");
+        }
       } else {
         const response = await authenticatedApiFetch(
           `/admin/categories/${encodeURIComponent(category._id)}`,
@@ -181,13 +223,27 @@ export function AdminCategoryManagement() {
           throw new Error(result.message ?? "Category status could not be changed.");
         }
       }
-      setNotice(`Category ${isActive ? "activated" : "deactivated"}.`);
+      const successMessage = `Category ${isActive ? "activated" : "deactivated"}.`;
+      setNotice(successMessage);
+      toast.success(successMessage);
+      setStatusTarget(null);
       setRefreshKey((value) => value + 1);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Category status could not be changed.",
-      );
+      const message =
+        error instanceof Error ? error.message : "Category status could not be changed.";
+      setErrorMessage(message);
+      toast.error(message);
+    } finally {
+      setIsChangingStatus(false);
     }
+  }
+
+  function requestStatusChange(category: CategoryRecord, isActive: boolean) {
+    if (!isActive) {
+      setStatusTarget(category);
+      return;
+    }
+    void changeCategoryStatus(category, true);
   }
 
   if (status === "error") return <AuthSessionRecovery onRetry={retry} />;
@@ -334,7 +390,7 @@ export function AdminCategoryManagement() {
                     </button>
                     <button
                       className="button button--quiet button--small"
-                      onClick={() => void setCategoryStatus(category, !category.isActive)}
+                      onClick={() => requestStatusChange(category, !category.isActive)}
                       type="button"
                     >
                       {category.isActive ? "Deactivate" : "Activate"}
@@ -367,6 +423,26 @@ export function AdminCategoryManagement() {
           ) : null}
         </section>
       </div>
+      <ConfirmDialog
+        busy={isChangingStatus}
+        confirmLabel="Deactivate category"
+        description={
+          <p>
+            Deactivate &ldquo;{statusTarget?.name ?? "this category"}&rdquo;? Customers
+            will no longer see it for browsing, while existing packages keep their
+            category record.
+          </p>
+        }
+        destructive
+        onClose={() => {
+          if (!isChangingStatus) setStatusTarget(null);
+        }}
+        onConfirm={() => {
+          if (statusTarget) void changeCategoryStatus(statusTarget, false);
+        }}
+        open={Boolean(statusTarget)}
+        title="Deactivate this category?"
+      />
     </main>
   );
 }

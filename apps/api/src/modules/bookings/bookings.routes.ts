@@ -14,6 +14,7 @@ import {
 } from "../../auth/auth.middleware.ts";
 import { Booking } from "../../models/booking.model.ts";
 import { CateringPackage } from "../../models/catering-package.model.ts";
+import { createNotifications } from "../notifications/notifications.service.ts";
 import {
   actionNoteSchema,
   bookingListQuerySchema,
@@ -25,6 +26,7 @@ import {
   cancellationSchema,
   createBookingSchema,
   isActiveManager,
+  issueReviewSchema,
   progressSchema,
 } from "./booking-workflow.ts";
 
@@ -95,6 +97,8 @@ function buildBookingFilter(
     filter.managerId = new mongoose.Types.ObjectId(query.managerId);
   }
   if (query.status) filter.status = query.status;
+  if (query.paymentStatus) filter["payment.status"] = query.paymentStatus;
+  if (query.issue) filter.issueStatus = query.issue;
   if (query.from || query.to) {
     const startsAt: { $gte?: Date; $lt?: Date } = {};
     if (query.from) startsAt.$gte = new Date(`${query.from}T00:00:00.000Z`);
@@ -356,6 +360,15 @@ bookingsRouter.post(
         ],
       });
 
+      await createNotifications([
+        {
+          recipientId: booking.managerId,
+          type: "BOOKING",
+          title: "New booking request",
+          message: `A new request is ready to review (${booking.bookingReference}).`,
+          href: `/dashboard/manager/bookings/${booking._id}`,
+        },
+      ]);
       res.status(201).json({ success: true, data: booking });
     } catch (error) {
       next(error);
@@ -453,6 +466,15 @@ bookingsRouter.post(
         await resolveUpdateConflict(res, context.id, "customerId", context.user.id);
         return;
       }
+      await createNotifications([
+        {
+          recipientId: updated.managerId,
+          type: "BOOKING",
+          title: "Booking request cancelled",
+          message: `A customer cancelled request ${updated.bookingReference}.`,
+          href: `/dashboard/manager/bookings/${updated._id}`,
+        },
+      ]);
       res.json({ success: true, data: updated });
     } catch (error) {
       next(error);
@@ -521,6 +543,15 @@ function managerDecisionRoute(
         await resolveUpdateConflict(res, context.id, "managerId", context.user.id);
         return;
       }
+      await createNotifications([
+        {
+          recipientId: updated.customerId,
+          type: "BOOKING",
+          title: "Booking status updated",
+          message: `Request ${updated.bookingReference} is now ${status.toLowerCase()}.`,
+          href: `/dashboard/customer/bookings/${updated._id}`,
+        },
+      ]);
       res.json({ success: true, data: updated });
     } catch (error) {
       next(error);
@@ -625,6 +656,15 @@ managerBookingsRouter.patch(
         await resolveUpdateConflict(res, context.id, "managerId", context.user.id);
         return;
       }
+      await createNotifications([
+        {
+          recipientId: updated.customerId,
+          type: "BOOKING",
+          title: "Event progress updated",
+          message: `Progress for booking ${updated.bookingReference} has changed.`,
+          href: `/dashboard/customer/bookings/${updated._id}`,
+        },
+      ]);
       res.json({ success: true, data: updated });
     } catch (error) {
       next(error);
@@ -676,6 +716,50 @@ adminBookingsRouter.get(
             : null,
         },
       });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+adminBookingsRouter.patch(
+  "/:bookingId/issue",
+  authenticate,
+  requireRole("ADMIN"),
+  async (req, res, next) => {
+    try {
+      const id = parseId(req.params.bookingId);
+      if (!id) {
+        res.status(400).json({ success: false, message: "Invalid booking ID" });
+        return;
+      }
+      const parsed = issueReviewSchema.safeParse(req.body);
+      if (!parsed.success) {
+        sendValidationError(res, parsed.error, "Invalid issue review");
+        return;
+      }
+      const user = getUser(req, res);
+      if (!user) return;
+      const now = new Date();
+      const updated = await Booking.findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            issueStatus: parsed.data.status,
+            issueNote: parsed.data.note,
+            issueUpdatedBy: new mongoose.Types.ObjectId(user.id),
+            ...(parsed.data.status === "OPEN"
+              ? { issueReportedAt: now, issueResolvedAt: null }
+              : { issueResolvedAt: now }),
+          },
+        },
+        { new: true, runValidators: true },
+      ).lean();
+      if (!updated) {
+        res.status(404).json({ success: false, message: "Booking not found" });
+        return;
+      }
+      res.json({ success: true, data: updated });
     } catch (error) {
       next(error);
     }

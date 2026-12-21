@@ -14,6 +14,7 @@ import {
   type AppRole,
 } from "@/lib/auth-client";
 import { DashboardOverview } from "@/components/dashboard-overview";
+import { AdminOverviewDashboard } from "@/components/admin-overview-dashboard";
 import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { useAuthSession } from "@/lib/use-auth-session";
 
@@ -77,6 +78,8 @@ export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
     return <AuthSessionLoading message="Opening your account…" />;
   }
 
+  if (role === "ADMIN") return <AdminOverviewDashboard />;
+
   return (
     <main className="dashboard-page dashboard-page--overview">
       <section aria-labelledby="dashboard-title" className="dashboard-card">
@@ -106,54 +109,33 @@ export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
               Payment history
             </Link>
           ) : null}
-          {role === "ADMIN" ? (
-            <Link
-              className="button button--quiet"
-              href="/dashboard/admin/payments"
-            >
-              Manage transactions
-            </Link>
-          ) : null}
           {role === "MANAGER" ? (
             <>
-              <Link
-                className="button button--quiet"
-                href="/dashboard/manager/payments"
-              >
-                Payment records
-              </Link>
               <Link
                 className="button button--quiet"
                 href="/dashboard/manager/packages"
               >
                 Manage packages
               </Link>
-            </>
-          ) : null}
-          {role === "ADMIN" ? (
-            <>
               <Link
                 className="button button--quiet"
-                href="/dashboard/admin/users"
+                href="/dashboard/manager/events"
               >
-                Manage users
+                Event progress
               </Link>
               <Link
                 className="button button--quiet"
-                href="/dashboard/admin/categories"
+                href="/dashboard/manager/payments"
               >
-                Manage categories
-              </Link>
-              <Link
-                className="button button--quiet"
-                href="/dashboard/admin/packages"
-              >
-                Manage packages
+                Payment records
               </Link>
             </>
           ) : null}
           {role === "CUSTOMER" ? (
-            <Link className="button button--quiet" href="/packages">
+            <Link
+              className="button button--quiet"
+              href="/dashboard/customer/packages"
+            >
               Browse packages
             </Link>
           ) : null}
