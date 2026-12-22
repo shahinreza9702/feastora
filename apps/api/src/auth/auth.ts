@@ -58,6 +58,29 @@ async function createAuth() {
     const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
     const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
     const cookieDomain = process.env.AUTH_COOKIE_DOMAIN?.trim();
+    const isProduction = process.env.NODE_ENV === "production";
+
+    const cookieSameSite = (isProduction ? "none" : "lax") as "none" | "lax";
+    const cookieSecure = isProduction;
+
+    const advancedConfig = {
+      defaultCookieAttributes: {
+        httpOnly: true,
+        secure: cookieSecure,
+        // Separate web/API domains (cross-origin deployments) require SameSite=None so the
+        // session cookie is sent on cross-origin fetch requests such as useSession().
+        // SameSite=None requires Secure, which is enforced on HTTPS origins.
+        sameSite: cookieSameSite,
+      },
+      ...(cookieDomain
+        ? {
+            crossSubDomainCookies: {
+              enabled: true,
+              domain: cookieDomain,
+            },
+          }
+        : {}),
+    };
 
     const auth = betterAuth({
       appName: "Feastora",
@@ -88,16 +111,7 @@ async function createAuth() {
           },
         },
       },
-      ...(cookieDomain
-        ? {
-            advanced: {
-              crossSubDomainCookies: {
-                enabled: true,
-                domain: cookieDomain,
-              },
-            },
-          }
-        : {}),
+      advanced: advancedConfig,
       plugins: [
         admin({
           ac: authAccessControl,

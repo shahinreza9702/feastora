@@ -51,6 +51,8 @@ test("connectToDatabase prevents concurrent connection attempts", async () => {
     delete process.env.MONGODB_URI;
     restore();
     (mongoose.connection as any).readyState = 1;
+    await disconnectFromDatabase();
+    (mongoose.connection as any).readyState = 0;
   }
 });
 
