@@ -480,7 +480,7 @@ export function AdminUserManagement({
           </div>
         </div>
         <form
-          className="management-filters"
+          className={`management-filters${scope === "all" ? "" : " management-filters--compact"}`}
           onSubmit={(event) => void applyFilters(event)}
         >
           <label>

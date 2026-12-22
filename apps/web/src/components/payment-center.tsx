@@ -68,6 +68,45 @@ function paymentStatusClass(status: PaymentStatus): string {
   return `payment-status payment-status--${status.toLowerCase()}`;
 }
 
+function returnNoticeClass(returnParam: string): string {
+  switch (returnParam) {
+    case "success":
+      return "notice notice--success";
+    case "failed":
+      return "notice notice--error";
+    case "cancelled":
+      return "notice notice--warning";
+    case "processing":
+      return "notice notice--info";
+    default:
+      return "notice";
+  }
+}
+
+function returnNoticeMessage(returnParam: string, paymentStatus: PaymentStatus): string {
+  const backendStatus = paymentStatus.toLowerCase();
+  switch (returnParam) {
+    case "success":
+      return backendStatus === "success"
+        ? "Payment confirmed: SSLCommerz validated the transaction successfully."
+        : "Callback reported success, but the backend has not yet confirmed payment. Verification may still be in progress.";
+    case "failed":
+      return backendStatus === "failed"
+        ? "Payment failed: SSLCommerz reported the transaction as unsuccessful."
+        : "Callback reported failure, but the backend payment record differs. Check the payment status badge above.";
+    case "cancelled":
+      return backendStatus === "cancelled"
+        ? "Payment cancelled: You cancelled the SSLCommerz checkout."
+        : "Callback reported cancellation, but the backend payment record differs. Check the payment status badge above.";
+    case "processing":
+      return backendStatus === "pending" || backendStatus === "initiated"
+        ? "Payment is being verified: SSLCommerz is processing the callback."
+        : "Callback reported processing, but the backend payment record differs. Check the payment status badge above.";
+    default:
+      return "";
+  }
+}
+
 function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
   return (
     <span className={paymentStatusClass(status)}>
@@ -79,9 +118,11 @@ function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
 export function PaymentCenter({
   role,
   paymentId,
+  returnParam,
 }: {
   role: PaymentViewerRole;
   paymentId?: string;
+  returnParam?: string;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -241,6 +282,18 @@ export function PaymentCenter({
                   </p>
                 </div>
                 <PaymentStatusBadge status={payment.paymentStatus} />
+                {returnParam &&
+                  ["success", "failed", "cancelled", "processing"].includes(
+                    returnParam,
+                  ) &&
+                  payment && (
+                    <div className={returnNoticeClass(returnParam)} role="status">
+                      {returnNoticeMessage(
+                        returnParam,
+                        payment.paymentStatus,
+                      )}
+                    </div>
+                  )}
               </div>
               {errorMessage ? (
                 <p className="notice notice--error" role="alert">

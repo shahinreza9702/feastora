@@ -140,18 +140,20 @@ export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
             </Link>
           ) : null}
         </div>
-        {errorMessage ? (
-          <p className="auth-error" role="alert">{errorMessage}</p>
-        ) : null}
-        <button
-          className="button button--quiet dashboard-signout"
-          disabled={isSigningOut}
-          onClick={() => void signOut()}
-          type="button"
-        >
-          <LogOut aria-hidden="true" size={16} />
-          {isSigningOut ? "Signing out…" : "Sign out"}
-        </button>
+        <div className="dashboard-card__footer">
+          {errorMessage ? (
+            <p className="auth-error" role="alert">{errorMessage}</p>
+          ) : null}
+          <button
+            className="button button--quiet dashboard-signout"
+            disabled={isSigningOut}
+            onClick={() => void signOut()}
+            type="button"
+          >
+            <LogOut aria-hidden="true" size={16} />
+            {isSigningOut ? "Signing out…" : "Sign out"}
+          </button>
+        </div>
       </section>
       <DashboardOverview
         role={role}

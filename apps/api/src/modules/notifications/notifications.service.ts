@@ -19,7 +19,10 @@ export async function createNotifications(
     recipientId: new mongoose.Types.ObjectId(notification.recipientId),
   }));
   if (session) {
-    await Notification.create(documents, { session });
+    await Notification.create(documents, {
+      session,
+      ordered: true,
+    });
     return;
   }
   await Notification.create(documents);

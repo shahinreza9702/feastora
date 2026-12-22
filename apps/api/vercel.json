@@ -1,0 +1,9 @@
+{
+  "schedules": {
+    "payment-reconciliation": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/internal/reconciliation/run",
+      "requestMethod": "POST"
+    }
+  }
+}

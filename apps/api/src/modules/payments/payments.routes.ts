@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { Router, type Request, type Response } from "express";
-import mongoose, { type ClientSession } from "mongoose";
+import {
+  Router,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
+import mongoose from "mongoose";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import {
@@ -13,18 +18,22 @@ import {
 } from "../../auth/auth.middleware.ts";
 import { Booking } from "../../models/booking.model.ts";
 import { Payment } from "../../models/payment.model.ts";
-import { createNotifications } from "../notifications/notifications.service.ts";
+import { logPaymentCallback } from "./payment-logger.ts";
 import {
-  bookingPaymentStatusForOutcome,
+  isTransactionUnsupported,
+  normalizeGatewayValue,
+  PaymentConflictError,
+  settlePayment,
+  withMongoTransaction,
+} from "./payment-settlement.service.ts";
+import {
   canAccessPayment,
   gatewayCallbackSchema,
   initiatePaymentSchema,
   isPaymentEligible,
   matchesGatewayValidation,
   paymentListQuerySchema,
-  paymentSettlementDecision,
   type GatewayValidationResult,
-  type GatewayCallbackValues,
 } from "./payment-workflow.ts";
 import {
   hasValidCallbackSignature,
@@ -36,10 +45,6 @@ import {
 } from "./sslcommerz.service.ts";
 
 export const paymentsRouter = Router();
-
-class PaymentConflictError extends Error {}
-
-type PaymentOutcome = "SUCCESS" | "FAILED" | "CANCELLED";
 
 function sendValidationError(
   res: Response,
@@ -87,13 +92,6 @@ function configuredGateway(
   return { settings, client: new SSLCommerzClient(settings) };
 }
 
-function isTransactionUnsupported(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    /Transaction numbers are only allowed|replica set|mongos/i.test(error.message)
-  );
-}
-
 function respondForTransactionError(res: Response, error: unknown): boolean {
   if (!isTransactionUnsupported(error)) return false;
   res.status(503).json({
@@ -102,24 +100,6 @@ function respondForTransactionError(res: Response, error: unknown): boolean {
       "Payments require MongoDB transactions. Configure MongoDB as a replica set and retry.",
   });
   return true;
-}
-
-async function withMongoTransaction<T>(
-  work: (session: ClientSession) => Promise<T>,
-): Promise<T> {
-  const session = await mongoose.startSession();
-  let result: { value: T } | undefined;
-  try {
-    await session.withTransaction(async () => {
-      result = { value: await work(session) };
-    });
-  } finally {
-    await session.endSession();
-  }
-  if (result === undefined) {
-    throw new Error("The MongoDB transaction did not return a result");
-  }
-  return result.value;
 }
 
 function paymentReturnURL(
@@ -142,112 +122,6 @@ function redirectToPayment(
   result: "success" | "failed" | "cancelled" | "processing",
 ): void {
   res.redirect(303, paymentReturnURL(settings, paymentId, result));
-}
-
-function normalizeGatewayValue(value: unknown, maxLength = 100): string {
-  return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
-}
-
-async function settlePayment(
-  paymentId: mongoose.Types.ObjectId,
-  outcome: PaymentOutcome,
-  gateway: {
-    validationStatus: string;
-    validationId?: string;
-    gatewayTransactionId?: string;
-    processedAt: Date;
-    failureReason?: string;
-  },
-): Promise<PaymentOutcome> {
-  return withMongoTransaction(async (session) => {
-    const payment = await Payment.findById(paymentId).session(session).lean();
-    if (!payment) throw new PaymentConflictError("Payment record not found");
-    const decision = paymentSettlementDecision(payment.paymentStatus, outcome);
-    if (decision === "IDEMPOTENT") return outcome;
-    if (decision === "CONFLICT") {
-      throw new PaymentConflictError("Payment has already reached a final state");
-    }
-
-    const bookingPaymentStatus = bookingPaymentStatusForOutcome(outcome);
-    const paymentUpdate: Record<string, unknown> = {
-      paymentStatus: outcome,
-      gatewayStatus: gateway.validationStatus.slice(0, 20),
-      gatewayValidationId: normalizeGatewayValue(gateway.validationId),
-      gatewayTransactionId: normalizeGatewayValue(gateway.gatewayTransactionId),
-      processedAt: gateway.processedAt,
-      completedAt: gateway.processedAt,
-      failureReason: outcome === "SUCCESS" ? "" : gateway.failureReason ?? "",
-    };
-    if (gateway.validationId) {
-      paymentUpdate.validatedAt = gateway.processedAt;
-    }
-    const bookingUpdate: Record<string, unknown> = {
-      "payment.status": bookingPaymentStatus,
-      "payment.provider": "SSLCOMMERZ",
-      "payment.providerReference": payment.transactionId,
-      "payment.paymentId": payment._id,
-      "payment.activePaymentId": payment._id,
-      "payment.transactionId": payment.transactionId,
-    };
-    if (outcome === "SUCCESS") {
-      bookingUpdate["payment.paidAt"] = gateway.processedAt;
-    }
-
-    const booking = await Booking.findOneAndUpdate(
-      {
-        _id: payment.bookingId,
-        status: "COMPLETED",
-        currency: payment.currency,
-        "payment.status": "PENDING",
-        "payment.activePaymentId": payment._id,
-        "payment.transactionId": payment.transactionId,
-      },
-      {
-        $set: bookingUpdate,
-        ...(outcome === "SUCCESS" ? {} : { $unset: { "payment.paidAt": 1 } }),
-      },
-      { session, new: true, runValidators: true },
-    );
-    if (!booking) {
-      throw new PaymentConflictError(
-        "The booking is no longer available for this payment",
-      );
-    }
-
-    const updatedPayment = await Payment.findOneAndUpdate(
-      {
-        _id: payment._id,
-        paymentStatus: { $in: ["INITIATED", "PENDING"] },
-      },
-      { $set: paymentUpdate },
-      { session, new: true, runValidators: true },
-    );
-    if (!updatedPayment) {
-      throw new PaymentConflictError("Payment status changed during settlement");
-    }
-    if (outcome === "SUCCESS") {
-      await createNotifications(
-        [
-          {
-            recipientId: booking.customerId,
-            type: "PAYMENT",
-            title: "Payment confirmed",
-            message: `Payment for booking ${booking.bookingReference} has been confirmed.`,
-            href: `/dashboard/customer/bookings/${booking._id}`,
-          },
-          {
-            recipientId: booking.managerId,
-            type: "PAYMENT",
-            title: "Booking payment received",
-            message: `Payment for booking ${booking.bookingReference} has been confirmed.`,
-            href: `/dashboard/manager/bookings/${booking._id}`,
-          },
-        ],
-        session,
-      );
-    }
-    return outcome;
-  });
 }
 
 function signatureIsAcceptable(
@@ -284,19 +158,44 @@ async function handleValidatedCallback(
   res: Response,
   callbackKind: "success" | "ipn",
 ): Promise<void> {
+  logPaymentCallback(`${callbackKind} callback received`, {
+    method: req.method,
+    path: req.path,
+    hasTranId: Boolean((req.body as Record<string, unknown>)?.tran_id),
+    hasStatus: Boolean((req.body as Record<string, unknown>)?.status),
+    hasValId: Boolean((req.body as Record<string, unknown>)?.val_id),
+    hasAmount: Boolean((req.body as Record<string, unknown>)?.amount),
+    hasCurrency: Boolean((req.body as Record<string, unknown>)?.currency),
+  });
   const gateway = configuredGateway(res);
   if (!gateway) return;
   const parsed = gatewayCallbackSchema.safeParse(req.body);
   if (!parsed.success) {
+    logPaymentCallback(`${callbackKind} callback rejected: invalid body`, {
+      method: req.method,
+      path: req.path,
+    });
     sendValidationError(res, parsed.error, "Invalid SSLCommerz callback");
     return;
   }
   const callback = parsed.data;
+  logPaymentCallback(`${callbackKind} callback looking up payment`, {
+    transactionId: callback.tran_id,
+    status: callback.status,
+  });
   const payment = await Payment.findOne({ transactionId: callback.tran_id }).lean();
   if (!payment) {
+    logPaymentCallback(`${callbackKind} callback: payment not found`, {
+      transactionId: callback.tran_id,
+    });
     res.status(404).json({ success: false, message: "Payment not found" });
     return;
   }
+  logPaymentCallback(`${callbackKind} callback: payment found`, {
+    transactionId: callback.tran_id,
+    paymentStatus: payment.paymentStatus,
+    bookingId: payment.bookingId,
+  });
 
   const browserReturn = (result: "success" | "failed" | "cancelled" | "processing") => {
     if (callbackKind === "success") {
@@ -350,20 +249,39 @@ async function handleValidatedCallback(
   }
   if (
     callbackKind === "ipn" &&
-    !["VALID", "VALIDATED"].includes(callbackStatus)
+    !["VALID", "VALIDATED", "SUCCESS"].includes(callbackStatus)
   ) {
     res.status(400).json({ success: false, message: "Unsupported callback status" });
     return;
   }
   if (!callback.val_id) {
+    if (callbackKind === "ipn") {
+      res.status(503).json({ success: false, message: "Missing validation ID in callback" });
+      return;
+    }
     browserReturn("processing");
     return;
   }
 
   let validation: GatewayValidationResult;
   try {
+    logPaymentCallback(`${callbackKind} callback: calling SSLCommerz validation API`, {
+      transactionId: callback.tran_id,
+      valId: callback.val_id,
+    });
     validation = await gateway.client.validateTransaction(callback.val_id);
+    logPaymentCallback(`${callbackKind} callback: validation API response received`, {
+      transactionId: callback.tran_id,
+      validationStatus: validation.status,
+      validationValId: validation.val_id,
+      validationTranId: validation.tran_id,
+    });
   } catch (error) {
+    logPaymentCallback(`${callbackKind} callback: validation API error`, {
+      transactionId: callback.tran_id,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
     if (callbackKind === "success" && error instanceof SSLCommerzError) {
       browserReturn("processing");
       return;
@@ -371,12 +289,26 @@ async function handleValidatedCallback(
     throw error;
   }
   if (!paymentIdentityMatches(payment, callback, gateway.settings, validation)) {
+    logPaymentCallback(`${callbackKind} callback: payment identity verification failed`, {
+      transactionId: callback.tran_id,
+    });
+    if (callbackKind === "ipn") {
+      res.status(503).json({ success: false, message: "Payment identity verification failed" });
+      return;
+    }
     browserReturn("processing");
     return;
   }
+  logPaymentCallback(`${callbackKind} callback: payment identity verified`, {
+    transactionId: callback.tran_id,
+  });
 
   const validationStatus = normalizeGatewayValue(validation.status, 20).toUpperCase();
   const validatedAt = new Date();
+  logPaymentCallback(`${callbackKind} callback: validation status resolved`, {
+    transactionId: callback.tran_id,
+    validationStatus,
+  });
   if (validationStatus !== "VALID" && validationStatus !== "VALIDATED") {
     if (validationStatus === "FAILED") {
       const settled = await settlePayment(payment._id, "FAILED", {
@@ -389,10 +321,13 @@ async function handleValidatedCallback(
       browserReturn(settled === "FAILED" ? "failed" : "processing");
       return;
     }
+    if (callbackKind === "ipn") {
+      res.status(503).json({ success: false, message: "Payment validation status unknown" });
+      return;
+    }
     browserReturn("processing");
     return;
   }
-
   const expected = {
     transactionId: payment.transactionId,
     amount: payment.amount,
@@ -400,6 +335,11 @@ async function handleValidatedCallback(
     storeId: gateway.settings.storeId,
   };
   if (!matchesGatewayValidation(expected, callback, validation)) {
+    logPaymentCallback(`${callbackKind} callback: gateway validation mismatch`, {
+      transactionId: callback.tran_id,
+      expectedAmount: payment.amount,
+      expectedCurrency: payment.currency,
+    });
     const settled = await settlePayment(payment._id, "FAILED", {
       validationStatus,
       validationId: validation.val_id,
@@ -417,6 +357,10 @@ async function handleValidatedCallback(
     gatewayTransactionId: validation.bank_tran_id,
     processedAt: validatedAt,
   });
+  logPaymentCallback(`${callbackKind} callback: payment settled`, {
+    transactionId: callback.tran_id,
+    outcome: settled,
+  });
   browserReturn(settled === "SUCCESS" ? "success" : "processing");
 }
 
@@ -425,18 +369,35 @@ async function handleTerminalCallback(
   res: Response,
   outcome: "FAILED" | "CANCELLED",
 ): Promise<void> {
+  logPaymentCallback(`${outcome} callback received`, {
+    method: req.method,
+    path: req.path,
+    hasTranId: Boolean((req.body as Record<string, unknown>)?.tran_id),
+    hasStatus: Boolean((req.body as Record<string, unknown>)?.status),
+  });
   const gateway = configuredGateway(res);
   if (!gateway) return;
   const parsed = gatewayCallbackSchema.safeParse(req.body);
   if (!parsed.success) {
+    logPaymentCallback(`${outcome} callback rejected: invalid body`, {
+      method: req.method,
+      path: req.path,
+    });
     sendValidationError(res, parsed.error, "Invalid SSLCommerz callback");
     return;
   }
   const callback = parsed.data;
+  logPaymentCallback(`${outcome} callback looking up payment`, {
+    transactionId: callback.tran_id,
+    status: callback.status,
+  });
   const payment = await Payment.findOne({
     transactionId: callback.tran_id,
   }).lean();
   if (!payment) {
+    logPaymentCallback(`${outcome} callback: payment not found`, {
+      transactionId: callback.tran_id,
+    });
     res.status(404).json({ success: false, message: "Payment not found" });
     return;
   }
@@ -453,6 +414,10 @@ async function handleTerminalCallback(
     processedAt: new Date(),
     failureReason:
       outcome === "FAILED" ? "SSLCommerz reported payment failure" : "",
+  });
+  logPaymentCallback(`${outcome} callback: payment settled`, {
+    transactionId: callback.tran_id,
+    outcome: settled,
   });
   redirectToPayment(
     res,
@@ -506,10 +471,28 @@ async function getBookingSummaries(payments: Array<{ bookingId: mongoose.Types.O
   return new Map(bookings.map((booking) => [booking._id.toString(), booking]));
 }
 
+function omitReconciliationMetadata(
+  payment: Record<string, unknown>,
+): Record<string, unknown> {
+  const {
+    reconciliationStatus: _reconciliationStatus,
+    reconciliationAttempts: _reconciliationAttempts,
+    lastReconciliationAt: _lastReconciliationAt,
+    nextReconciliationAt: _nextReconciliationAt,
+    reconciliationFailureReason: _reconciliationFailureReason,
+    ...publicPayment
+  } = payment;
+  return publicPayment;
+}
+
 async function enrichAdminPayments(
   payments: Array<{
     bookingId: mongoose.Types.ObjectId;
     customerId: mongoose.Types.ObjectId;
+    reconciliationStatus?: string;
+    reconciliationAttempts?: number;
+    lastReconciliationAt?: Date;
+    reconciliationFailureReason?: string;
   }>,
 ): Promise<Array<Record<string, unknown>>> {
   if (payments.length === 0) return [];
@@ -536,8 +519,16 @@ async function enrichAdminPayments(
     const manager = booking
       ? userById.get(booking.managerId.toString())
       : undefined;
+    const {
+      nextReconciliationAt: _nextReconciliationAt,
+      ...paymentData
+    } = payment as Record<string, unknown>;
     return {
-      ...payment,
+      ...paymentData,
+      reconciliationStatus: payment.reconciliationStatus ?? "NOT_STARTED",
+      reconciliationAttempts: payment.reconciliationAttempts ?? 0,
+      lastReconciliationAt: payment.lastReconciliationAt ?? null,
+      reconciliationFailureReason: payment.reconciliationFailureReason ?? "",
       booking: booking
         ? {
             _id: booking._id,
@@ -554,6 +545,115 @@ async function enrichAdminPayments(
         : null,
     };
   });
+}
+
+export interface AdminPaymentsRouterDependencies {
+  authenticate?: RequestHandler;
+  requireAdmin?: RequestHandler;
+}
+
+export function createAdminPaymentsRouter(
+  dependencies: AdminPaymentsRouterDependencies = {},
+): Router {
+  const authenticateMiddleware = dependencies.authenticate ?? authenticate;
+  const requireAdmin = dependencies.requireAdmin ?? requireRole("ADMIN");
+  const adminRouter = Router();
+
+  adminRouter.get("/", authenticateMiddleware, requireAdmin, async (req, res, next) => {
+    try {
+      const parsed = paymentListQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        sendValidationError(res, parsed.error, "Invalid payment list query");
+        return;
+      }
+      const { page, pageSize, sort } = parsed.data;
+      const filter = buildPaymentFilter(parsed.data);
+      const [payments, total] = await Promise.all([
+        Payment.find(filter)
+          .sort({ createdAt: sort === "createdAsc" ? 1 : -1 })
+          .skip((page - 1) * pageSize)
+          .limit(pageSize)
+          .lean(),
+        Payment.countDocuments(filter),
+      ]);
+      const items = await enrichAdminPayments(payments);
+      res.json({
+        success: true,
+        data: {
+          items,
+          pagination: {
+            page,
+            pageSize,
+            total,
+            totalPages: Math.ceil(total / pageSize),
+          },
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  adminRouter.get(
+    "/:paymentId/reconciliation",
+    authenticateMiddleware,
+    requireAdmin,
+    async (req, res, next) => {
+      try {
+        const id = parseId(req.params.paymentId);
+        if (!id) {
+          res.status(400).json({ success: false, message: "Invalid payment ID" });
+          return;
+        }
+        const payment = await Payment.findById(id).lean();
+        if (!payment) {
+          res.status(404).json({ success: false, message: "Payment not found" });
+          return;
+        }
+        res.json({
+          success: true,
+          data: {
+            transactionId: payment.transactionId,
+            paymentStatus: payment.paymentStatus,
+            gatewayStatus: payment.gatewayStatus ?? "",
+            reconciliationStatus: payment.reconciliationStatus ?? "NOT_STARTED",
+            lastReconciliationAt: payment.lastReconciliationAt ?? null,
+            reconciliationAttempts: payment.reconciliationAttempts ?? 0,
+            reconciliationFailureReason:
+              payment.reconciliationFailureReason ?? "",
+          },
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  adminRouter.get(
+    "/:paymentId",
+    authenticateMiddleware,
+    requireAdmin,
+    async (req, res, next) => {
+      try {
+        const id = parseId(req.params.paymentId);
+        if (!id) {
+          res.status(400).json({ success: false, message: "Invalid payment ID" });
+          return;
+        }
+        const payment = await Payment.findById(id).lean();
+        if (!payment) {
+          res.status(404).json({ success: false, message: "Payment not found" });
+          return;
+        }
+        const [item] = await enrichAdminPayments([payment]);
+        res.json({ success: true, data: item });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  return adminRouter;
 }
 
 paymentsRouter.post("/callbacks/success", async (req, res, next) => {
@@ -768,6 +868,8 @@ paymentsRouter.post(
   },
 );
 
+paymentsRouter.use("/admin", createAdminPaymentsRouter());
+
 paymentsRouter.get(
   "/my",
   authenticate,
@@ -801,7 +903,9 @@ paymentsRouter.get(
       const items = payments.map((payment) => {
         const booking = bookingById.get(payment.bookingId.toString());
         return {
-          ...payment,
+          ...omitReconciliationMetadata(
+            payment as unknown as Record<string, unknown>,
+          ),
           booking: booking
             ? {
                 _id: booking._id,
@@ -824,70 +928,6 @@ paymentsRouter.get(
           },
         },
       });
-    } catch (error) {
-      next(error);
-    }
-  },
-);
-
-paymentsRouter.get(
-  "/admin",
-  authenticate,
-  requireRole("ADMIN"),
-  async (req, res, next) => {
-    try {
-      const parsed = paymentListQuerySchema.safeParse(req.query);
-      if (!parsed.success) {
-        sendValidationError(res, parsed.error, "Invalid payment list query");
-        return;
-      }
-      const { page, pageSize, sort } = parsed.data;
-      const filter = buildPaymentFilter(parsed.data);
-      const [payments, total] = await Promise.all([
-        Payment.find(filter)
-          .sort({ createdAt: sort === "createdAsc" ? 1 : -1 })
-          .skip((page - 1) * pageSize)
-          .limit(pageSize)
-          .lean(),
-        Payment.countDocuments(filter),
-      ]);
-      const items = await enrichAdminPayments(payments);
-      res.json({
-        success: true,
-        data: {
-          items,
-          pagination: {
-            page,
-            pageSize,
-            total,
-            totalPages: Math.ceil(total / pageSize),
-          },
-        },
-      });
-    } catch (error) {
-      next(error);
-    }
-  },
-);
-
-paymentsRouter.get(
-  "/admin/:paymentId",
-  authenticate,
-  requireRole("ADMIN"),
-  async (req, res, next) => {
-    try {
-      const id = parseId(req.params.paymentId);
-      if (!id) {
-        res.status(400).json({ success: false, message: "Invalid payment ID" });
-        return;
-      }
-      const payment = await Payment.findById(id).lean();
-      if (!payment) {
-        res.status(404).json({ success: false, message: "Payment not found" });
-        return;
-      }
-      const [item] = await enrichAdminPayments([payment]);
-      res.json({ success: true, data: item });
     } catch (error) {
       next(error);
     }
@@ -1088,10 +1128,16 @@ paymentsRouter.get(
                 { projection: { name: 1, email: 1 } },
               )
           : null;
+      const paymentData =
+        user.role === "ADMIN"
+          ? payment
+          : omitReconciliationMetadata(
+              payment as unknown as Record<string, unknown>,
+            );
       res.json({
         success: true,
         data: {
-          ...payment,
+          ...paymentData,
           booking: booking
             ? {
                 _id: booking._id,

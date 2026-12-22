@@ -4,6 +4,10 @@ import app from "./app.ts";
 import { closeAuthDatabase } from "./auth/auth.ts";
 import { connectToDatabase, disconnectFromDatabase } from "./config/database.ts";
 import { validateApiEnvironment } from "./config/environment.ts";
+import {
+  createPaymentReconciliationScheduler,
+  type PaymentReconciliationScheduler,
+} from "./modules/payments/payment-reconciliation.scheduler.ts";
 
 function configuredPort(): number {
   const value = process.env.PORT?.trim();
@@ -18,6 +22,21 @@ function configuredPort(): number {
 const server = createServer(app);
 let shuttingDown = false;
 let port = 5000;
+let reconciliationScheduler: PaymentReconciliationScheduler | undefined;
+
+async function stopReconciliationScheduler(): Promise<void> {
+  const scheduler = reconciliationScheduler;
+  reconciliationScheduler = undefined;
+  if (!scheduler) return;
+  try {
+    await scheduler.stop();
+  } catch (error) {
+    console.error("Payment reconciliation scheduler shutdown failed", {
+      name: error instanceof Error ? error.name : "UnknownError",
+    });
+    process.exitCode = 1;
+  }
+}
 
 async function closeDatabases(): Promise<void> {
   const results = await Promise.allSettled([
@@ -53,6 +72,8 @@ async function start(): Promise<void> {
     server.once("listening", onListening);
     server.listen(port);
   });
+  reconciliationScheduler = createPaymentReconciliationScheduler();
+  reconciliationScheduler?.start();
   server.on("error", (error: Error) => {
     console.error("Feastora API server error", { name: error.name });
     process.exitCode = 1;
@@ -76,6 +97,7 @@ async function shutdown(signal: string): Promise<void> {
     }
 
     try {
+      await stopReconciliationScheduler();
       await closeDatabases();
     } finally {
       clearTimeout(forcedClose);
@@ -97,5 +119,6 @@ start().catch(async (error: unknown) => {
         : "unknown error";
   console.error(`Unable to start Feastora API: ${safeReason}`);
   process.exitCode = 1;
+  await stopReconciliationScheduler();
   await closeDatabases();
 });

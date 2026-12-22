@@ -37,6 +37,21 @@ const paymentSchema = new mongoose.Schema(
     validatedAt: Date,
     processedAt: Date,
     completedAt: Date,
+    reconciliationStatus: {
+      type: String,
+      enum: [
+        "NOT_STARTED",
+        "IN_PROGRESS",
+        "UNRESOLVED",
+        "RESOLVED",
+        "EXHAUSTED",
+      ],
+      default: "NOT_STARTED",
+    },
+    reconciliationAttempts: { type: Number, default: 0, min: 0 },
+    lastReconciliationAt: Date,
+    nextReconciliationAt: Date,
+    reconciliationFailureReason: { type: String, default: "", maxlength: 200 },
   },
   { timestamps: true, versionKey: false },
 );
@@ -44,6 +59,12 @@ const paymentSchema = new mongoose.Schema(
 paymentSchema.index({ customerId: 1, createdAt: -1 });
 paymentSchema.index({ bookingId: 1, createdAt: -1 });
 paymentSchema.index({ paymentStatus: 1, createdAt: -1 });
+paymentSchema.index({
+  paymentStatus: 1,
+  reconciliationStatus: 1,
+  nextReconciliationAt: 1,
+  createdAt: 1,
+});
 paymentSchema.index(
   { bookingId: 1 },
   {

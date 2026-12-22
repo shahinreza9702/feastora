@@ -19,6 +19,7 @@ export interface SSLCommerzSettings {
   apiRoot: string;
   apiOrigin: string;
   webOrigin: string;
+  callbackBaseUrl: string;
 }
 
 export type GatewayCallback = z.infer<typeof gatewayCallbackSchema>;
@@ -52,6 +53,20 @@ const gatewayValidationResponseSchema = z
     bank_tran_id: z.string().max(100).optional(),
   })
   .passthrough();
+
+const gatewayTransactionQueryResponseSchema = z
+  .object({
+    APIConnect: z.string().max(30).optional(),
+    no_of_trans_found: z
+      .union([z.number().finite(), z.string().max(10)])
+      .optional(),
+    element: z.array(gatewayValidationResponseSchema).max(100).optional(),
+  })
+  .passthrough();
+
+export type GatewayTransactionQueryResult = z.infer<
+  typeof gatewayTransactionQueryResponseSchema
+>;
 
 function parseOrigin(value: string, label: string): string {
   let url: URL;
@@ -106,6 +121,26 @@ export function loadSSLCommerzSettings(
     );
   }
 
+  let callbackBaseUrl = apiOrigin;
+  const callbackBaseUrlEnv = environment.SSLCOMMERZ_CALLBACK_BASE_URL?.trim();
+  if (callbackBaseUrlEnv) {
+    let url: URL;
+    try {
+      url = new URL(callbackBaseUrlEnv);
+    } catch {
+      throw new SSLCommerzError("SSLCOMMERZ_CALLBACK_BASE_URL must be a valid URL");
+    }
+    if (url.protocol !== "https:") {
+      throw new SSLCommerzError("SSLCOMMERZ_CALLBACK_BASE_URL must use HTTPS");
+    }
+    if (url.pathname !== "/" || url.search || url.hash) {
+      throw new SSLCommerzError(
+        "SSLCOMMERZ_CALLBACK_BASE_URL must be an origin only (no path, query, or hash)",
+      );
+    }
+    callbackBaseUrl = url.origin;
+  }
+
   return {
     storeId,
     storePassword,
@@ -115,6 +150,7 @@ export function loadSSLCommerzSettings(
       : "https://securepay.sslcommerz.com",
     apiOrigin,
     webOrigin,
+    callbackBaseUrl,
   };
 }
 
@@ -162,10 +198,10 @@ export class SSLCommerzClient {
       total_amount: input.amount,
       currency: "BDT",
       tran_id: input.transactionId,
-      success_url: new URL("/api/payments/callbacks/success", this.settings.apiOrigin).toString(),
-      fail_url: new URL("/api/payments/callbacks/fail", this.settings.apiOrigin).toString(),
-      cancel_url: new URL("/api/payments/callbacks/cancel", this.settings.apiOrigin).toString(),
-      ipn_url: new URL("/api/payments/callbacks/ipn", this.settings.apiOrigin).toString(),
+      success_url: new URL("/api/payments/callbacks/success", this.settings.callbackBaseUrl).toString(),
+      fail_url: new URL("/api/payments/callbacks/fail", this.settings.callbackBaseUrl).toString(),
+      cancel_url: new URL("/api/payments/callbacks/cancel", this.settings.callbackBaseUrl).toString(),
+      ipn_url: new URL("/api/payments/callbacks/ipn", this.settings.callbackBaseUrl).toString(),
       cus_name: input.customerName,
       cus_email: input.customerEmail,
       cus_add1: input.billingAddress,
@@ -237,6 +273,53 @@ export class SSLCommerzClient {
     const parsed = gatewayValidationResponseSchema.safeParse(body);
     if (!parsed.success) {
       throw new SSLCommerzError("SSLCommerz returned an invalid validation response");
+    }
+    return parsed.data;
+  }
+
+  async queryTransactionByTransactionId(
+    transactionId: string,
+  ): Promise<GatewayTransactionQueryResult> {
+    const normalizedTransactionId = transactionId.trim();
+    if (!normalizedTransactionId || normalizedTransactionId.length > 100) {
+      throw new SSLCommerzError("A valid transaction ID is required for transaction query");
+    }
+    const url = new URL(
+      "/validator/api/merchantTransIDvalidationAPI.php",
+      this.settings.apiRoot,
+    );
+    url.search = new URLSearchParams({
+      tran_id: normalizedTransactionId,
+      store_id: this.settings.storeId,
+      store_passwd: this.settings.storePassword,
+      v: "1",
+      format: "json",
+    }).toString();
+
+    let response: Response;
+    try {
+      response = await this.fetchImplementation(url, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new SSLCommerzError("SSLCommerz transaction query is temporarily unavailable");
+    }
+
+    const body = await readGatewayBody(response);
+    if (!response.ok) {
+      throw new SSLCommerzError("SSLCommerz transaction query could not be completed");
+    }
+    const parsed = gatewayTransactionQueryResponseSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new SSLCommerzError(
+        "SSLCommerz returned an invalid transaction query response",
+      );
+    }
+    if (parsed.data.APIConnect !== "DONE") {
+      throw new SSLCommerzError("SSLCommerz transaction query could not be completed");
     }
     return parsed.data;
   }

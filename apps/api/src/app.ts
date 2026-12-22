@@ -8,6 +8,8 @@ import express, {
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
+import { connectToDatabase } from "./config/database.ts";
+import { validateApiEnvironment } from "./config/environment.ts";
 import { isGoogleOAuthConfigured } from "./auth/auth.ts";
 import { betterAuthHandler } from "./auth/auth-handler.ts";
 import { availabilityRouter } from "./modules/availability/availavility.routes.ts";
@@ -34,12 +36,36 @@ import {
 } from "./modules/packages/management.routes.ts";
 import { packagesRouter } from "./modules/packages/packages.routes.ts";
 import { contactRouter } from "./modules/contact/contact.routes.ts";
+import { loadReconciliationConfig } from "./modules/payments/payment-reconciliation.ts";
+import { loadSSLCommerzSettings, SSLCommerzClient } from "./modules/payments/sslcommerz.service.ts";
+import { PaymentReconciliationService } from "./modules/payments/payment-reconciliation.ts";
 
 const app: Express = express();
 const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:3000")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
+
+let initialized = false;
+let initPromise: Promise<void> | undefined;
+
+async function ensureInitialized(): Promise<void> {
+  if (initialized) return;
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    try {
+      validateApiEnvironment();
+      await connectToDatabase();
+      initialized = true;
+    } catch {
+      initialized = false;
+      initPromise = undefined;
+    }
+  })();
+
+  return initPromise;
+}
 
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
@@ -68,7 +94,55 @@ app.get("/api/auth/config", (_req, res) => {
 app.all("/api/auth", betterAuthHandler);
 app.all("/api/auth/*splat", betterAuthHandler);
 
+// Non-blocking initialization: validate environment and connect to MongoDB
+// in the background. Auth middleware runs first and returns 401/400 normally.
+// Database-dependent routes will fail gracefully if initialization hasn't
+// completed or failed.
+app.use((_req, _res, next) => {
+  ensureInitialized();
+  next();
+});
+
 app.use(express.json({ limit: "1mb" }));
+
+// Internal reconciliation endpoint for Vercel Schedules (POST, protected by CRON_SECRET)
+app.post("/api/internal/reconciliation/run", async (req, res) => {
+  const secret = process.env.CRON_SECRET?.trim();
+  const authHeader = req.get("authorization");
+
+  if (!secret || !authHeader || authHeader !== `Bearer ${secret}`) {
+    res.status(401).json({ success: false, message: "Unauthorized" });
+    return;
+  }
+
+  try {
+    await ensureInitialized();
+
+    const config = loadReconciliationConfig();
+    const settings = loadSSLCommerzSettings();
+    if (!settings) {
+      res.status(503).json({ success: false, message: "SSLCommerz not configured" });
+      return;
+    }
+
+    const client = new SSLCommerzClient(settings);
+    const service = new PaymentReconciliationService({ settings, config, client });
+    const summary = await service.runBatch();
+
+    res.json({
+      success: true,
+      data: {
+        scanned: summary.scanned,
+        processed: summary.processed,
+        settled: summary.settled,
+        unresolved: summary.unresolved,
+        skipped: summary.skipped,
+      },
+    });
+  } catch {
+    res.status(500).json({ success: false, message: "Reconciliation failed" });
+  }
+});
 
 app.get("/api/health", (_req: Request, res: Response) => {
   const connected = mongoose.connection.readyState === 1;
@@ -114,6 +188,8 @@ app.use((_req: Request, res: Response) => {
 const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   console.error("API request failed", {
     name: error instanceof Error ? error.name : "UnknownError",
+    message: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
   });
   res.status(500).json({ success: false, message: "An unexpected server error occurred" });
 };

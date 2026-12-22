@@ -264,7 +264,7 @@ export function AdminCategoryManagement() {
           </div>
         </div>
         <form
-          className="management-filters"
+          className="management-filters management-filters--compact"
           onSubmit={(event) => {
             event.preventDefault();
             setPage(1);
