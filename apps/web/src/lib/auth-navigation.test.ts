@@ -116,3 +116,30 @@ test("authenticated user with the wrong role redirects to their own dashboard", 
     href: "/dashboard/admin",
   });
 });
+
+test("dashboard guard decisions stay stable across session state transitions", () => {
+  const location = {
+    pathname: "/dashboard/admin/managers",
+    search: "?page=2",
+    currentOrigin: APP_ORIGIN,
+  };
+
+  assert.deepEqual(
+    resolveDashboardGuardDecision({ ...location, status: "loading" }),
+    { action: "loading" },
+  );
+  assert.deepEqual(
+    resolveDashboardGuardDecision({
+      ...location,
+      status: "authenticated",
+      role: "ADMIN",
+      requiredRole: "ADMIN",
+    }),
+    { action: "allow" },
+  );
+  assert.equal(
+    resolveDashboardGuardDecision({ ...location, status: "unauthenticated" })
+      .action,
+    "redirect",
+  );
+});

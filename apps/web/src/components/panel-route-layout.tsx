@@ -343,7 +343,7 @@ export function PanelRouteLayout({ children }: { children: ReactNode }) {
     const decision = resolveDashboardGuardDecision({
       status,
       role,
-      pathname: window.location.pathname,
+      pathname,
       search: window.location.search,
       currentOrigin: window.location.origin,
     });
