@@ -86,6 +86,14 @@ export function AuthForm({ mode }: AuthFormProps) {
     event.preventDefault();
     setErrorMessage("");
 
+    const diag = (message: string) => {
+      if (process.env.NODE_ENV !== "production") {
+        console.log(`[auth-form] ${message}`);
+      }
+    };
+
+    diag("Submit handler entered");
+
     if (mode === "register") {
       const parsed = registrationSchema.safeParse({
         name,
@@ -97,6 +105,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       });
       if (!parsed.success) {
         const message = parsed.error.issues[0]?.message ?? "Check your details";
+        diag("Register validation failed");
         setErrorMessage(message);
         toast.error(message);
         return;
@@ -107,10 +116,12 @@ export function AuthForm({ mode }: AuthFormProps) {
         .safeParse({ email, password });
       if (!parsed.success) {
         const message = parsed.error.issues[0]?.message ?? "Check your details";
+        diag("Login validation failed");
         setErrorMessage(message);
         toast.error(message);
         return;
       }
+      diag("Login validation passed");
     }
 
     setIsSubmitting(true);
@@ -120,6 +131,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         currentOrigin: window.location.origin,
         isProduction: process.env.NODE_ENV === "production",
       });
+      diag("Redirect context computed");
       const signUpPayload = {
         name: name.trim(),
         email: email.trim(),
@@ -128,6 +140,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         address: address.trim(),
         callbackURL: redirect.callbackURL,
       };
+      diag("Invoking sign-in method");
       const result =
         mode === "register"
           ? await authClient.signUp.email(signUpPayload)
@@ -136,6 +149,7 @@ export function AuthForm({ mode }: AuthFormProps) {
               password,
               callbackURL: redirect.callbackURL,
             });
+      diag(`API response status: ${result.error ? "error" : "success"}`);
 
       if (result.error) {
         const message = result.error.message ?? "Authentication failed";
@@ -164,6 +178,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Unable to complete sign-in";
+      diag(`API error: ${message}`);
       setErrorMessage(message);
       toast.error(message);
     } finally {

@@ -73,3 +73,43 @@ test("successful authentication uses safe return paths or the role dashboard", (
     "/dashboard/customer",
   );
 });
+
+test("production login redirect uses actual Vercel domains", () => {
+  const redirect = authRedirectContext("?returnTo=%2Fdashboard", {
+    configuredAppURL: "https://feastora-web-alpha.vercel.app",
+    currentOrigin: "https://feastora-web-alpha.vercel.app",
+    isProduction: true,
+  });
+
+  assert.equal(redirect.appOrigin, "https://feastora-web-alpha.vercel.app");
+  assert.equal(redirect.returnTo, "/dashboard");
+  assert.equal(
+    redirect.callbackURL,
+    "https://feastora-web-alpha.vercel.app/dashboard",
+  );
+});
+
+test("production login redirect falls back to current origin when configured origin is loopback", () => {
+  const redirect = authRedirectContext("?returnTo=%2Fdashboard%2Fmanager", {
+    configuredAppURL: "http://localhost:3000",
+    currentOrigin: "https://feastora-web-alpha.vercel.app",
+    isProduction: true,
+  });
+
+  assert.equal(redirect.appOrigin, "https://feastora-web-alpha.vercel.app");
+  assert.equal(redirect.returnTo, "/dashboard/manager");
+});
+
+test("production login redirect rejects open-redirect returnTo targets", () => {
+  const redirect = authRedirectContext("?returnTo=https://evil.example/steal", {
+    configuredAppURL: "https://feastora-web-alpha.vercel.app",
+    currentOrigin: "https://feastora-web-alpha.vercel.app",
+    isProduction: true,
+  });
+
+  assert.equal(redirect.returnTo, undefined);
+  assert.equal(
+    redirect.callbackURL,
+    "https://feastora-web-alpha.vercel.app/dashboard",
+  );
+});
