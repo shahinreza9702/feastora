@@ -15,7 +15,7 @@ const authTestConfigurationIssue =
     : undefined;
 
 test(
-  "CORS allows exact configured WEB_ORIGIN and rejects others, credentials enabled, no wildcard",
+  "CORS allows exact configured WEB_ORIGIN allowlist and rejects others, credentials enabled, no wildcard",
   { skip: authTestConfigurationIssue },
   async (context) => {
     if (!isolatedMongoUri || authTestConfigurationIssue) return;
@@ -34,32 +34,77 @@ test(
 
     const address = server.address() as AddressInfo;
     const baseURL = `http://127.0.0.1:${address.port}`;
-    const webOrigin = "http://localhost:3000";
+    const localOrigin = "http://localhost:3000";
+    const productionOrigin = "https://feastora-web-alpha.vercel.app";
 
     try {
       process.env.MONGODB_URI = isolatedMongoUri;
       process.env.BETTER_AUTH_SECRET = randomUUID();
       process.env.BETTER_AUTH_URL = baseURL;
-      process.env.WEB_ORIGIN = webOrigin;
+      process.env.WEB_ORIGIN = `${productionOrigin},${localOrigin}`;
       process.env.NODE_ENV = "test";
 
       await connectToDatabase();
 
-      // Configured origin is allowed with credentials
-      const allowed = await fetch(`${baseURL}/api/health`, {
-        method: "GET",
-        headers: { Origin: webOrigin },
-      });
-      assert.equal(
-        allowed.headers.get("access-control-allow-origin"),
-        webOrigin,
-        "CORS echo back the exact configured origin",
-      );
-      assert.equal(
-        allowed.headers.get("access-control-allow-credentials"),
-        "true",
-        "CORS credentials enabled",
-      );
+      for (const webOrigin of [localOrigin, productionOrigin]) {
+        // Configured origins are allowed with exact echo and credentials
+        const allowed = await fetch(`${baseURL}/api/health`, {
+          method: "GET",
+          headers: { Origin: webOrigin },
+        });
+        assert.equal(
+          allowed.headers.get("access-control-allow-origin"),
+          webOrigin,
+          `CORS echoes exact configured origin ${webOrigin}`,
+        );
+        assert.equal(
+          allowed.headers.get("access-control-allow-credentials"),
+          "true",
+          "CORS credentials enabled",
+        );
+
+        // Better Auth endpoints receive the same CORS behavior
+        const session = await fetch(`${baseURL}/api/auth/get-session`, {
+          method: "GET",
+          headers: { Origin: webOrigin },
+        });
+        assert.equal(session.status, 200);
+        assert.equal(
+          session.headers.get("access-control-allow-origin"),
+          webOrigin,
+          `Better Auth get-session CORS for ${webOrigin}`,
+        );
+        assert.equal(
+          session.headers.get("access-control-allow-credentials"),
+          "true",
+        );
+
+        const preflight = await fetch(
+          `${baseURL}/api/auth/sign-in/email`,
+          {
+            method: "OPTIONS",
+            headers: {
+              Origin: webOrigin,
+              "Access-Control-Request-Method": "POST",
+              "Access-Control-Request-Headers":
+                "content-type,authorization,x-user-agent",
+            },
+          },
+        );
+        assert.equal(preflight.status, 204);
+        assert.equal(
+          preflight.headers.get("access-control-allow-origin"),
+          webOrigin,
+        );
+        assert.equal(
+          preflight.headers.get("access-control-allow-credentials"),
+          "true",
+        );
+        assert.match(
+          preflight.headers.get("access-control-allow-methods") ?? "",
+          /POST/,
+        );
+      }
 
       // Non-matching origin is not reflected (no wildcard fallback)
       const foreign = await fetch(`${baseURL}/api/health`, {

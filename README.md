@@ -168,7 +168,7 @@ After deployment, verify the web and API health endpoints, login and role-specif
 | `MONGODB_URI` | API | Required. Used by Mongoose and the Better Auth MongoDB adapter. |
 | `BETTER_AUTH_SECRET` | API | Required. Use a randomly generated secret of at least 32 characters; never expose it to the web app. |
 | `BETTER_AUTH_URL` | API | Required in production; exact HTTP(S) API origin. Development defaults to localhost. |
-| `WEB_ORIGIN` | API | Required in production; comma-separated allowed web origins. Development defaults to localhost. |
+| `WEB_ORIGIN` | API | Required in production; comma-separated explicit allowed web origins (for example `https://feastora-web-alpha.vercel.app,http://localhost:3000`). Development defaults to `http://localhost:3000`. Put the public HTTPS origin first because SSLCommerz return links use the first origin. |
 | `PORT` | API | Optional; defaults to `5000`. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | API | Optional pair. Google OAuth is disabled unless both are supplied. |
 | `GEMINI_API_KEY` | API | Optional. Enables the customer assistant; keep private and never expose it to the web app. |
@@ -180,7 +180,7 @@ After deployment, verify the web and API health endpoints, login and role-specif
 | `NEXT_PUBLIC_API_URL` | Web | Required for production builds; public API base URL ending in `/api`. |
 | `NEXT_PUBLIC_APP_URL` | Web | Required for production builds; public web origin. |
 
-Development API startup validates MongoDB and Better Auth configuration; production also requires explicit public HTTPS `BETTER_AUTH_URL` and `WEB_ORIGIN` values. Loopback hosts such as `localhost` are rejected for production auth origins. Production Next.js builds require both public URL variables to use HTTPS and reject loopback hosts. Email login, registration, and Google OAuth callbacks resolve to the configured public web origin; validated internal `returnTo` paths are preserved, while external redirect destinations are rejected. Missing Google credentials do not prevent email/password or catalog functionality; a partial Google configuration produces a warning and leaves Google sign-in disabled.
+Development API startup validates MongoDB and Better Auth configuration; production also requires explicit public HTTPS `BETTER_AUTH_URL` and `WEB_ORIGIN` values. In production, `WEB_ORIGIN` must contain at least one public HTTPS origin; non-loopback origins must be public HTTPS origins, while an explicitly listed local loopback origin (such as `http://localhost:3000`) may be included alongside it for local frontend testing. Production Next.js builds require both public URL variables to use HTTPS and reject loopback hosts. Email login, registration, and Google OAuth callbacks resolve to the configured public web origin; validated internal `returnTo` paths are preserved, while external redirect destinations are rejected. Missing Google credentials do not prevent email/password or catalog functionality; a partial Google configuration produces a warning and leaves Google sign-in disabled.
 
 **Google OAuth:** set both API variables and register `https://<api-host>/api/auth/callback/google` as the provider's authorized redirect URI. For local development, the callback is `http://localhost:5000/api/auth/callback/google`. OAuth was not externally tested because provider credentials are absent.
 

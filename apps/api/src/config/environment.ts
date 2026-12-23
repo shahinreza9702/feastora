@@ -157,12 +157,26 @@ export function validateApiEnvironment(): void {
     const origins = webOrigin.split(",").map((origin) => origin.trim());
     if (origins.some((origin) => !isHttpOrigin(origin))) {
       errors.push("WEB_ORIGIN must contain comma-separated HTTP(S) origins");
-    }
-    if (
-      process.env.NODE_ENV === "production" &&
-      origins.some((origin) => !isSecureProductionOrigin(origin))
-    ) {
-      errors.push("WEB_ORIGIN must contain public HTTPS origins in production");
+    } else if (process.env.NODE_ENV === "production") {
+      const hasPublicOrigin = origins.some((origin) =>
+        isSecureProductionOrigin(origin),
+      );
+      if (!hasPublicOrigin) {
+        errors.push(
+          "WEB_ORIGIN must contain at least one public HTTPS origin in production",
+        );
+      }
+      const hasInsecureNonLoopbackOrigin = origins.some((origin) => {
+        const hostname = new URL(origin).hostname;
+        return (
+          !isLoopbackHostname(hostname) && !isSecureProductionOrigin(origin)
+        );
+      });
+      if (hasInsecureNonLoopbackOrigin) {
+        errors.push(
+          "WEB_ORIGIN non-loopback origins must be public HTTPS origins in production",
+        );
+      }
     }
   }
 

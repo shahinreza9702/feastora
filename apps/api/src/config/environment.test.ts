@@ -271,6 +271,50 @@ test("validateApiEnvironment: production error does not include URI", () => {
   );
 });
 
+test("validateApiEnvironment: production accepts public HTTPS origin plus explicit localhost origin", () => {
+  withEnv(
+    {
+      ...productionEnv("mongodb+srv://cluster.example.com/caterpro"),
+      WEB_ORIGIN:
+        "https://feastora-web-alpha.vercel.app,http://localhost:3000",
+    },
+    () => {
+      assert.doesNotThrow(() => validateApiEnvironment());
+    },
+  );
+});
+
+test("validateApiEnvironment: production rejects localhost-only WEB_ORIGIN", () => {
+  withEnv(
+    {
+      ...productionEnv("mongodb+srv://cluster.example.com/caterpro"),
+      WEB_ORIGIN: "http://localhost:3000",
+    },
+    () => {
+      assert.throws(
+        () => validateApiEnvironment(),
+        /WEB_ORIGIN must contain at least one public HTTPS origin/,
+      );
+    },
+  );
+});
+
+test("validateApiEnvironment: production rejects plain HTTP non-loopback WEB_ORIGIN entries", () => {
+  withEnv(
+    {
+      ...productionEnv("mongodb+srv://cluster.example.com/caterpro"),
+      WEB_ORIGIN:
+        "https://feastora-web-alpha.vercel.app,http://web.feastora.example",
+    },
+    () => {
+      assert.throws(
+        () => validateApiEnvironment(),
+        /non-loopback origins must be public HTTPS origins/,
+      );
+    },
+  );
+});
+
 test("validateApiEnvironment: development allows plaintext mongodb:// URI", () => {
   withEnv(devEnv("mongodb://127.0.0.1:27017/caterpro"), () => {
     assert.doesNotThrow(() => validateApiEnvironment());

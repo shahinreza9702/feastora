@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, jwt } from "better-auth/plugins";
 import { MongoClient, type Db, type Document, type ObjectId } from "mongodb";
+import { getTrustedOrigins } from "../config/origins.ts";
 import { authAccessControl, authRoles } from "./roles.ts";
 
 export class AuthConfigurationError extends Error {
@@ -46,15 +47,7 @@ async function createAuth() {
       );
     }
 
-    const trustedOrigins = [
-      ...new Set([
-        ...(process.env.WEB_ORIGIN ?? "http://localhost:3000")
-          .split(",")
-          .map((origin) => origin.trim())
-          .filter(Boolean),
-        baseURL,
-      ]),
-    ];
+    const trustedOrigins = getTrustedOrigins(baseURL);
     const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
     const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
     const cookieDomain = process.env.AUTH_COOKIE_DOMAIN?.trim();

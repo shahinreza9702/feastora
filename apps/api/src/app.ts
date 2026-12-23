@@ -8,6 +8,7 @@ import express, {
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
+import { isAllowedWebOrigin } from "./config/origins.ts";
 import { connectToDatabase } from "./config/database.ts";
 import { validateApiEnvironment } from "./config/environment.ts";
 import { isGoogleOAuthConfigured } from "./auth/auth.ts";
@@ -41,10 +42,6 @@ import { loadSSLCommerzSettings, SSLCommerzClient } from "./modules/payments/ssl
 import { PaymentReconciliationService } from "./modules/payments/payment-reconciliation.ts";
 
 const app: Express = express();
-const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:3000")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
 
 let initialized = false;
 let initPromise: Promise<void> | undefined;
@@ -73,9 +70,14 @@ app.use(helmet());
 app.use(
   cors({
     origin(origin, callback) {
-      callback(null, !origin || allowedOrigins.includes(origin));
+      if (!origin || isAllowedWebOrigin(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
     },
     credentials: true,
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   }),
 );
 app.use(
