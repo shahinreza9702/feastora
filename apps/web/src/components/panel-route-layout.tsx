@@ -27,7 +27,7 @@ import {
 import { AssistantWidget } from "@/components/assistant-widget";
 import { NotificationCenter } from "@/components/notification-center";
 import { authClient, type AppRole } from "@/lib/auth-client";
-import { loginPathForReturnTo } from "@/lib/auth-redirect";
+import { resolveDashboardGuardDecision } from "@/lib/auth-navigation";
 import { imageBackground } from "@/lib/packages";
 import { useAuthSession } from "@/lib/use-auth-session";
 
@@ -340,16 +340,17 @@ export function PanelRouteLayout({ children }: { children: ReactNode }) {
   const role = session?.user.role;
 
   useEffect(() => {
-    if (status === "loading" || status === "error") return;
-    if (status === "unauthenticated") {
-      router.replace(
-        loginPathForReturnTo(
-          `${window.location.pathname}${window.location.search}`,
-          window.location.origin,
-        ),
-      );
+    const decision = resolveDashboardGuardDecision({
+      status,
+      role,
+      pathname: window.location.pathname,
+      search: window.location.search,
+      currentOrigin: window.location.origin,
+    });
+    if (decision.action === "redirect") {
+      router.replace(decision.href);
     }
-  }, [pathname, router, status]);
+  }, [pathname, role, router, status]);
 
   if (status === "error") return <AuthSessionRecovery onRetry={retry} />;
   if (status !== "authenticated" || !session) {

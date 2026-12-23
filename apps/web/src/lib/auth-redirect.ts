@@ -147,10 +147,16 @@ export function authSuccessPath(
   returnTo: string | undefined,
   appOrigin: string,
 ): string {
-  return (
-    resolveInternalReturnPath(returnTo, appOrigin) ??
-    dashboardPathForRole(role)
-  );
+  const roleDashboard = dashboardPathForRole(role);
+  const safeReturnTo = resolveInternalReturnPath(returnTo, appOrigin);
+  if (!safeReturnTo) return roleDashboard;
+
+  const url = new URL(safeReturnTo, appOrigin);
+  if (url.pathname === "/dashboard" || url.pathname === "/dashboard/") {
+    return roleDashboard;
+  }
+
+  return safeReturnTo;
 }
 
 export function loginPathForReturnTo(

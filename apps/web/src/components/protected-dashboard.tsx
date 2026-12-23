@@ -8,14 +8,10 @@ import {
   AuthSessionLoading,
   AuthSessionRecovery,
 } from "@/components/auth-session-status";
-import {
-  authClient,
-  dashboardPathForRole,
-  type AppRole,
-} from "@/lib/auth-client";
+import { authClient, type AppRole } from "@/lib/auth-client";
+import { resolveDashboardGuardDecision } from "@/lib/auth-navigation";
 import { DashboardOverview } from "@/components/dashboard-overview";
 import { AdminOverviewDashboard } from "@/components/admin-overview-dashboard";
-import { loginPathForReturnTo } from "@/lib/auth-redirect";
 import { useAuthSession } from "@/lib/use-auth-session";
 
 const roleLabels: Record<AppRole, string> = {
@@ -35,19 +31,16 @@ export function ProtectedDashboard({ role }: ProtectedDashboardProps) {
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   useEffect(() => {
-    if (status === "loading" || status === "error") return;
-    if (status === "unauthenticated") {
-      const currentOrigin = window.location.origin;
-      router.replace(
-        loginPathForReturnTo(
-          `${window.location.pathname}${window.location.search}`,
-          currentOrigin,
-        ),
-      );
-      return;
-    }
-    if (session && session.user.role !== role) {
-      router.replace(dashboardPathForRole(session.user.role));
+    const decision = resolveDashboardGuardDecision({
+      status,
+      role: session?.user.role,
+      requiredRole: role,
+      pathname: window.location.pathname,
+      search: window.location.search,
+      currentOrigin: window.location.origin,
+    });
+    if (decision.action === "redirect") {
+      router.replace(decision.href);
     }
   }, [role, router, session, status]);
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveAuthSessionStatus } from "./auth-session-state";
+import { resolveAuthSessionStatus } from "./auth-session-state.ts";
 
 test("session resolution distinguishes loading, authenticated, and unauthenticated states", () => {
   assert.equal(

@@ -15,6 +15,7 @@ import {
   authRedirectContext,
   authSuccessPath,
 } from "@/lib/auth-redirect";
+import { resolveLoginPageDecision } from "@/lib/auth-navigation";
 import { useAuthSession } from "@/lib/use-auth-session";
 const emailSchema = z.string().trim().email("Enter a valid email address");
 const registrationSchema = z
@@ -68,18 +69,17 @@ export function AuthForm({ mode }: AuthFormProps) {
 
   useEffect(() => {
     if (sessionStatus !== "authenticated" || !session) return;
-    const redirect = authRedirectContext(window.location.search, {
+    const decision = resolveLoginPageDecision({
+      status: sessionStatus,
+      role: session.user.role,
+      search: window.location.search,
       configuredAppURL: process.env.NEXT_PUBLIC_APP_URL,
       currentOrigin: window.location.origin,
       isProduction: process.env.NODE_ENV === "production",
     });
-    router.replace(
-      authSuccessPath(
-        session.user.role,
-        redirect.returnTo,
-        redirect.appOrigin,
-      ),
-    );
+    if (decision.action === "redirect") {
+      router.replace(decision.href);
+    }
   }, [router, session, sessionStatus]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -186,8 +186,11 @@ export function AuthForm({ mode }: AuthFormProps) {
     }
   }
 
-  if (sessionStatus === "loading" || sessionStatus === "authenticated") {
+  if (sessionStatus === "loading") {
     return <AuthSessionLoading message="Checking your session…" />;
+  }
+  if (sessionStatus === "authenticated") {
+    return <AuthSessionLoading message="Opening your account…" />;
   }
 
   const passwordInput = (

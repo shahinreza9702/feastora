@@ -5,7 +5,7 @@ import {
   authSuccessPath,
   resolveAppOrigin,
   resolveInternalReturnPath,
-} from "./auth-redirect";
+} from "./auth-redirect.ts";
 
 test("production redirects never use localhost and prefer the configured origin", () => {
   const appOrigin = resolveAppOrigin({
@@ -71,6 +71,20 @@ test("successful authentication uses safe return paths or the role dashboard", (
   assert.equal(
     authSuccessPath("CUSTOMER", "https://evil.example", "https://feastora.example"),
     "/dashboard/customer",
+  );
+  assert.equal(
+    authSuccessPath("ADMIN", "/dashboard", "https://feastora.example"),
+    "/dashboard/admin",
+    "generic dashboard returnTo resolves to the role dashboard",
+  );
+  assert.equal(
+    authSuccessPath(
+      "ADMIN",
+      "/dashboard/admin/bookings",
+      "https://feastora.example",
+    ),
+    "/dashboard/admin/bookings",
+    "specific role paths are preserved",
   );
 });
 
