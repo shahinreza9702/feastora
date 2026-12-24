@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, UtensilsCrossed } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useToast } from "@/components/toast-provider";
 import {
   authClient,
@@ -22,9 +22,15 @@ const navigation = [
 
 export function SiteHeader() {
   const router = useRouter();
+  const pathname = usePathname();
   const toast = useToast();
   const { session, status, retry } = useAuthSession();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const isActivePath = (href: string) =>
+    href === "/"
+      ? pathname === "/"
+      : pathname === href || pathname.startsWith(`${href}/`);
 
   async function signOut() {
     try {
@@ -127,7 +133,12 @@ export function SiteHeader() {
         </Link>
         <nav className="site-nav" aria-label="Main navigation">
           {navigation.map((item) => (
-            <Link href={item.href} key={item.href}>
+            <Link
+              aria-current={isActivePath(item.href) ? "page" : undefined}
+              className={isActivePath(item.href) ? "is-active" : undefined}
+              href={item.href}
+              key={item.href}
+            >
               {item.label}
             </Link>
           ))}
@@ -140,14 +151,20 @@ export function SiteHeader() {
           onClick={() => setMobileOpen((open) => !open)}
           type="button"
         >
-          <span />
-          <span />
-          <span />
+          <span aria-hidden="true" />
+          <span aria-hidden="true" />
+          <span aria-hidden="true" />
         </button>
         {mobileOpen ? (
           <nav aria-label="Mobile navigation" className="mobile-nav-panel">
             {navigation.map((item) => (
-              <Link href={item.href} key={item.href} onClick={closeMobileNavigation}>
+              <Link
+                aria-current={isActivePath(item.href) ? "page" : undefined}
+                className={isActivePath(item.href) ? "is-active" : undefined}
+                href={item.href}
+                key={item.href}
+                onClick={closeMobileNavigation}
+              >
                 {item.label}
               </Link>
             ))}

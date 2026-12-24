@@ -103,8 +103,15 @@ export function CategoryShowcase() {
                     style={imageBackground(category.image)}
                   />
                 ) : null}
-                <span className="category-tile__name">{category.name}</span>
-                <ArrowUpRight size={17} />
+                <span className="category-tile__content">
+                  <span className="category-tile__name">{category.name}</span>
+                  {category.description ? (
+                    <span className="category-tile__description">
+                      {category.description}
+                    </span>
+                  ) : null}
+                </span>
+                <ArrowUpRight aria-hidden="true" size={17} />
               </Link>
             ))
           : Array.from({ length: 5 }, (_, index) => (

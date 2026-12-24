@@ -58,7 +58,7 @@ const suggestedQuestions = [
   "When can I make payment?",
 ];
 
-export function AssistantWidget() {
+export function AssistantWidget({ className }: { className?: string } = {}) {
   const { session, status } = useAuthSession();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -139,7 +139,10 @@ export function AssistantWidget() {
   }
 
   return (
-    <aside className="ai-assistant" aria-label="Feastora AI assistant">
+    <aside
+      aria-label="Feastora AI assistant"
+      className={className ? `ai-assistant ${className}` : "ai-assistant"}
+    >
       {isOpen ? (
         <section
           aria-labelledby="ai-assistant-title"

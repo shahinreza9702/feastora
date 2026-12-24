@@ -9,13 +9,16 @@ import express, {
   type Response,
 } from "express";
 import mongoose from "mongoose";
+import { ObjectId } from "mongodb";
 import app from "../../app.ts";
 import { Booking } from "../../models/booking.model.ts";
 import { Payment } from "../../models/payment.model.ts";
 import { Review } from "../../models/review.model.ts";
 import {
+  buildPublicReviews,
   createReviewSchema,
   createReviewsRouter,
+  type PublicReview,
 } from "./reviews.routes.ts";
 
 type Doc = Record<string, any>;
@@ -227,8 +230,9 @@ function createReviewTestApp(): Express {
 
 async function withReviewServer(
   run: (baseURL: string) => Promise<void>,
+  reviewApp: Express = createReviewTestApp(),
 ): Promise<void> {
-  const server = createReviewTestApp().listen(0);
+  const server = reviewApp.listen(0);
   await new Promise<void>((resolve, reject) => {
     server.once("listening", resolve);
     server.once("error", reject);
@@ -644,4 +648,134 @@ test("existing valid review behavior remains unchanged", async () => {
   } finally {
     restore();
   }
+});
+
+test("public review mapping exposes only safe editorial fields", () => {
+  const reviewId = new ObjectId();
+  const customerId = new ObjectId();
+  const bookingId = new ObjectId();
+  const createdAt = new Date("2026-02-14T10:30:00.000Z");
+
+  const reviews = buildPublicReviews(
+    [
+      {
+        _id: reviewId,
+        bookingId,
+        customerId,
+        rating: 5,
+        comment: "A wonderful evening from start to finish.",
+        createdAt,
+      },
+    ],
+    [
+      {
+        _id: customerId,
+        name: "  Ayesha Rahman  ",
+        image: "https://images.example.test/ayesha.jpg",
+        // Extra account fields must never reach the public payload.
+        email: "ayesha@example.test",
+        phone: "+8801700000000",
+        address: "Private address",
+      } as any,
+    ],
+    [
+      {
+        _id: bookingId,
+        packageSnapshot: { name: "  Premium Wedding Table  " },
+      },
+    ],
+  );
+
+  assert.deepEqual(reviews, [
+    {
+      id: reviewId.toString(),
+      rating: 5,
+      comment: "A wonderful evening from start to finish.",
+      createdAt,
+      customerName: "Ayesha Rahman",
+      customerImage: "https://images.example.test/ayesha.jpg",
+      packageName: "Premium Wedding Table",
+    },
+  ]);
+  assert.deepEqual(Object.keys(reviews[0] ?? {}).sort(), [
+    "comment",
+    "createdAt",
+    "customerImage",
+    "customerName",
+    "id",
+    "packageName",
+    "rating",
+  ]);
+  const serialized = JSON.stringify(reviews);
+  assert.equal(serialized.includes("ayesha@example.test"), false);
+  assert.equal(serialized.includes("Private address"), false);
+  assert.equal(serialized.includes("customerId"), false);
+  assert.equal(serialized.includes("bookingId"), false);
+});
+
+test("public reviews use safe fallbacks when customer image or booking is missing", () => {
+  const reviewId = new ObjectId();
+  const customerId = new ObjectId();
+  const bookingId = new ObjectId();
+  const createdAt = new Date("2026-03-01T08:00:00.000Z");
+
+  const [review] = buildPublicReviews(
+    [
+      {
+        _id: reviewId,
+        bookingId,
+        customerId,
+        rating: 4,
+        comment: "Lovely food and attentive service.",
+        createdAt,
+      },
+    ],
+    [
+      {
+        _id: customerId,
+        name: "",
+        image: "javascript:alert(1)",
+      },
+    ],
+    [],
+  );
+
+  assert.equal(review?.customerName, "Feastora guest");
+  assert.equal(review?.customerImage, null);
+  assert.equal(review?.packageName, null);
+});
+
+test("public reviews endpoint returns enriched safe reviews", async () => {
+  const publicReview: PublicReview = {
+    id: new ObjectId().toString(),
+    rating: 5,
+    comment: "Every course was beautifully presented.",
+    createdAt: new Date("2026-03-10T12:00:00.000Z"),
+    customerName: "Nusrat Jahan",
+    customerImage: null,
+    packageName: "Corporate Lunch Table",
+  };
+  const reviewApp = express();
+  reviewApp.use(express.json());
+  reviewApp.use(
+    "/api/reviews",
+    createReviewsRouter({
+      listPublicReviews: async () => [publicReview],
+    }),
+  );
+
+  await withReviewServer(async (baseURL) => {
+    const response = await fetch(baseURL);
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as {
+      success: boolean;
+      data: PublicReview[];
+    };
+    assert.equal(body.success, true);
+    assert.equal(body.data.length, 1);
+    assert.equal(body.data[0]?.id, publicReview.id);
+    assert.equal(body.data[0]?.customerName, "Nusrat Jahan");
+    assert.equal(body.data[0]?.packageName, "Corporate Lunch Table");
+    assert.equal(body.data[0]?.rating, 5);
+  }, reviewApp);
 });

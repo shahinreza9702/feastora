@@ -1,8 +1,8 @@
 import {
-  ArrowDown,
   ArrowRight,
   BadgeCheck,
   CalendarCheck,
+  Check,
   ChefHat,
   CircleDollarSign,
   ClipboardList,
@@ -11,9 +11,11 @@ import {
   Sparkles,
   UtensilsCrossed,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { CategoryShowcase } from "@/components/category-showcase";
 import { FeaturedPackages } from "@/components/featured-packages";
+import { HeroSlider } from "@/components/hero-slider";
 import { Reveal } from "@/components/reveal";
 import { ReviewTestimonials } from "@/components/review-testimonials";
 
@@ -68,42 +70,66 @@ const steps = [
   },
 ];
 
+const tableNotes = [
+  "Verified catering partners and real menus",
+  "Upfront per-guest pricing and guest minimums",
+  "One dashboard for booking updates and payments",
+];
+
 export default function Home() {
   return (
     <main>
-      <section className="hero">
-        <div className="hero__image" aria-hidden="true" />
-        <div className="hero__shade" aria-hidden="true" />
-        <div className="hero__content">
-          <span className="hero__label">
-            <span /> GOOD FOOD. GOOD COMPANY.
-          </span>
-          <h1>
-            Make room
-            <br />
-            for <em>memories.</em>
-          </h1>
-          <p>
-            Exceptional catering for the moments that deserve to be shared. Find
-            your menu, gather your people, and enjoy every minute.
-          </p>
-          <div className="hero__actions">
-            <Link className="button button--light" href="/packages">
-              Explore Catering Services <ArrowRight size={17} />
+      <HeroSlider />
+
+      <FeaturedPackages />
+
+      <section className="about-section" id="about">
+        <div className="about-section__inner">
+          <Reveal className="about-section__media">
+            <div className="about-section__image">
+              <Image
+                alt="A catered spread of freshly prepared dishes arranged for a gathering"
+                className="about-section__img"
+                fill
+                sizes="(max-width: 900px) 100vw, 46vw"
+                src="/images/about-catering.jpg"
+              />
+            </div>
+            <div aria-hidden="true" className="about-section__caption">
+              <ChefHat size={18} strokeWidth={1.6} />
+              <span>Prepared for the moments that matter</span>
+            </div>
+          </Reveal>
+          <Reveal className="about-section__copy" delay={0.08}>
+            <span className="eyebrow">The Feastora table</span>
+            <h2>
+              Good food, gathered with <em>care.</em>
+            </h2>
+            <p className="about-section__lead">
+              Feastora connects you with catering teams who care about the
+              details, so hosting feels less like planning and more like
+              gathering. Every package puts the menu, guest minimum, and
+              per-person price in plain view before you send a request.
+            </p>
+            <ul className="about-section__list">
+              {tableNotes.map((note) => (
+                <li key={note}>
+                  <span className="about-section__check" aria-hidden="true">
+                    <Check size={14} strokeWidth={2.2} />
+                  </span>
+                  {note}
+                </li>
+              ))}
+            </ul>
+            <Link className="text-link" href="/about">
+              More about Feastora <ArrowRight aria-hidden="true" size={17} />
             </Link>
-            <Link className="hero__secondary" href="#partners">
-              Become a Catering Partner <ArrowDown size={16} />
-            </Link>
-          </div>
-        </div>
-        <div className="hero__note">
-          <ChefHat size={17} />
-          <span>Made for moments around the table</span>
+          </Reveal>
         </div>
       </section>
 
-      <FeaturedPackages />
       <CategoryShowcase />
+
       <ReviewTestimonials />
 
       <section className="section how-section" id="how-it-works">
@@ -119,7 +145,7 @@ export default function Home() {
             <article className="step-card" key={title}>
               <span className="step-card__number">0{index + 1}</span>
               <span className="step-card__icon">
-                <Icon size={22} strokeWidth={1.7} />
+                <Icon aria-hidden="true" size={22} strokeWidth={1.7} />
               </span>
               <h3>{title}</h3>
               <p>{text}</p>
@@ -142,13 +168,13 @@ export default function Home() {
               feel simple, clear, and considered.
             </p>
             <Link className="text-link text-link--light" href="/packages">
-              Find your package <ArrowRight size={17} />
+              Find your package <ArrowRight aria-hidden="true" size={17} />
             </Link>
           </div>
           <Reveal className="reasons-grid" delay={0.08}>
             {reasons.map(({ icon: Icon, title, text }) => (
               <article className="reason-card" key={title}>
-                <Icon size={21} strokeWidth={1.7} />
+                <Icon aria-hidden="true" size={21} strokeWidth={1.7} />
                 <h3>{title}</h3>
                 <p>{text}</p>
               </article>
@@ -170,7 +196,7 @@ export default function Home() {
             booking requests, event progress, and payments from one workspace.
           </p>
           <Link className="button" href="/contact?subject=PARTNER">
-            Become a Catering Partner <ArrowRight size={17} />
+            Become a Catering Partner <ArrowRight aria-hidden="true" size={17} />
           </Link>
         </Reveal>
       </section>

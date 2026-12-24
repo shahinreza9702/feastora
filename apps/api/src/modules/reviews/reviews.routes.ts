@@ -1,13 +1,137 @@
 import { Router, type RequestHandler } from "express";
+import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
 import { z } from "zod";
+import { getAuthDatabase, type AuthUserRecord } from "../../auth/auth.ts";
 import { authenticate, requireRole } from "../../auth/auth.middleware.ts";
 import { Booking } from "../../models/booking.model.ts";
 import { Payment } from "../../models/payment.model.ts";
 import { Review } from "../../models/review.model.ts";
+import { isValidRemoteImageUrl } from "../../utils/image-url.ts";
 import { amountsMatch } from "../payments/payment-workflow.ts";
 
 export const reviewsRouter = createReviewsRouter();
+
+export interface PublishedReviewRecord {
+  _id: ObjectId;
+  bookingId: ObjectId;
+  customerId: ObjectId;
+  rating: number;
+  comment: string;
+  createdAt?: Date;
+}
+
+export interface PublicReviewCustomerRecord {
+  _id: ObjectId;
+  name?: string;
+  image?: string | null;
+}
+
+export interface PublicReviewBookingRecord {
+  _id: ObjectId;
+  packageSnapshot?: {
+    name?: string;
+  };
+}
+
+export interface PublicReview {
+  id: string;
+  rating: number;
+  comment: string;
+  createdAt: Date;
+  customerName: string;
+  customerImage: string | null;
+  packageName: string | null;
+}
+
+function publicText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * Builds the public review payload. Only the customer's display name and
+ * avatar plus the booked package name are exposed — never email, phone,
+ * address, account IDs, or booking IDs.
+ */
+export function buildPublicReviews(
+  reviews: PublishedReviewRecord[],
+  customers: PublicReviewCustomerRecord[],
+  bookings: PublicReviewBookingRecord[],
+): PublicReview[] {
+  const customersById = new Map(
+    customers.map((customer) => [customer._id.toString(), customer]),
+  );
+  const bookingsById = new Map(
+    bookings.map((booking) => [booking._id.toString(), booking]),
+  );
+
+  return reviews.map((review) => {
+    const customer = customersById.get(review.customerId.toString());
+    const booking = bookingsById.get(review.bookingId.toString());
+    const customerName = publicText(customer?.name) || "Feastora guest";
+    const customerImage = publicText(customer?.image);
+    const packageName = publicText(booking?.packageSnapshot?.name);
+
+    return {
+      id: review._id.toString(),
+      rating: review.rating,
+      comment: review.comment,
+      createdAt: review.createdAt ?? new Date(0),
+      customerName,
+      customerImage:
+        customerImage && isValidRemoteImageUrl(customerImage)
+          ? customerImage
+          : null,
+      packageName: packageName || null,
+    };
+  });
+}
+
+function uniqueObjectIds(values: unknown[]): ObjectId[] {
+  const ids = new Set<string>();
+  for (const value of values) {
+    const id = String(value ?? "");
+    if (/^[a-f\d]{24}$/i.test(id)) ids.add(id);
+  }
+  return [...ids].map((id) => new ObjectId(id));
+}
+
+export async function listPublishedPublicReviews(): Promise<PublicReview[]> {
+  const reviews = (await Review.find({ isPublished: true })
+    .sort({ createdAt: -1 })
+    .limit(8)
+    .select({
+      _id: 1,
+      bookingId: 1,
+      customerId: 1,
+      rating: 1,
+      comment: 1,
+      createdAt: 1,
+    })
+    .lean()) as unknown as PublishedReviewRecord[];
+
+  if (reviews.length === 0) return [];
+
+  const customerIds = uniqueObjectIds(reviews.map((review) => review.customerId));
+  const bookingIds = uniqueObjectIds(reviews.map((review) => review.bookingId));
+
+  const [customers, bookings] = await Promise.all([
+    customerIds.length > 0
+      ? getAuthDatabase()
+          .collection<AuthUserRecord>("user")
+          .find({ _id: { $in: customerIds } })
+          .project<PublicReviewCustomerRecord>({ name: 1, image: 1 })
+          .toArray()
+      : Promise.resolve([] as PublicReviewCustomerRecord[]),
+    bookingIds.length > 0
+      ? (Booking.find({ _id: { $in: bookingIds } })
+          .select({ _id: 1, "packageSnapshot.name": 1 })
+          .lean() as unknown as Promise<PublicReviewBookingRecord[]>)
+      : Promise.resolve([] as PublicReviewBookingRecord[]),
+  ]);
+
+  return buildPublicReviews(reviews, customers, bookings);
+}
 
 const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i);
 export const createReviewSchema = z
@@ -136,6 +260,7 @@ function isDuplicateKeyError(error: unknown): boolean {
 export interface ReviewsRouterOptions {
   authenticate?: RequestHandler;
   requireCustomer?: RequestHandler;
+  listPublicReviews?: () => Promise<PublicReview[]>;
 }
 
 export function createReviewsRouter(
@@ -145,14 +270,12 @@ export function createReviewsRouter(
   const authenticateMiddleware = options.authenticate ?? authenticate;
   const requireCustomer =
     options.requireCustomer ?? requireRole("CUSTOMER");
+  const loadPublicReviews =
+    options.listPublicReviews ?? listPublishedPublicReviews;
 
   router.get("/", async (_req, res, next) => {
     try {
-      const reviews = await Review.find({ isPublished: true })
-        .sort({ createdAt: -1 })
-        .limit(8)
-        .select({ _id: 0, rating: 1, comment: 1, createdAt: 1 })
-        .lean();
+      const reviews = await loadPublicReviews();
       res.json({ success: true, data: reviews });
     } catch (error) {
       next(error);

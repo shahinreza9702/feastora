@@ -77,7 +77,7 @@ export function SiteFooter() {
               <UtensilsCrossed size={18} />
             </span>
             <span>
-              Cater<span className="brand__accent">Pro</span>
+              Feast<span className="brand__accent">ora</span>
             </span>
           </Link>
           <p>

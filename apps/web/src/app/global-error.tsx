@@ -26,8 +26,8 @@ export default function GlobalError({
           display: "grid",
           placeItems: "center",
           padding: "32px",
-          background: "#f7f5ef",
-          color: "#1d2822",
+          background: "#faf5ef",
+          color: "#352b2f",
           fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
           textAlign: "center",
         }}
@@ -40,7 +40,7 @@ export default function GlobalError({
               fontWeight: 700,
               letterSpacing: "1.5px",
               textTransform: "uppercase",
-              color: "#7a5a26",
+              color: "#75531f",
             }}
           >
             A small pause
@@ -52,12 +52,12 @@ export default function GlobalError({
               fontWeight: 400,
               fontSize: "clamp(34px, 6vw, 48px)",
               lineHeight: 1.05,
-              color: "#183f32",
+              color: "#59283d",
             }}
           >
             That didn’t go as planned.
           </h1>
-          <p style={{ margin: "0 0 24px", fontSize: 15, lineHeight: 1.7, color: "#57635b" }}>
+          <p style={{ margin: "0 0 24px", fontSize: 15, lineHeight: 1.7, color: "#5e5155" }}>
             An unexpected error interrupted this page. Try again, or return to
             the Feastora homepage.
           </p>
@@ -67,10 +67,10 @@ export default function GlobalError({
               style={{
                 minHeight: 46,
                 padding: "0 22px",
-                border: "1px solid #183f32",
+                border: "1px solid #59283d",
                 borderRadius: 999,
-                background: "#183f32",
-                color: "white",
+                background: "#59283d",
+                color: "#fffefa",
                 fontSize: 14,
                 fontWeight: 600,
                 cursor: "pointer",
@@ -86,9 +86,9 @@ export default function GlobalError({
                 alignItems: "center",
                 minHeight: 46,
                 padding: "0 22px",
-                border: "1px solid #183f32",
+                border: "1px solid #59283d",
                 borderRadius: 999,
-                color: "#183f32",
+                color: "#59283d",
                 fontSize: 14,
                 fontWeight: 600,
                 textDecoration: "none",

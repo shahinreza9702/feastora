@@ -8,10 +8,12 @@ import { SiteHeader } from "@/components/site-header";
 export function PublicSiteChrome({ children }: { children: ReactNode }) {
   return (
     <>
-      <SiteHeader />
-      {children}
-      <SiteFooter />
-      <AssistantWidget />
+      <div className="public-site">
+        <SiteHeader />
+        {children}
+        <SiteFooter />
+      </div>
+      <AssistantWidget className="public-assistant" />
     </>
   );
 }
